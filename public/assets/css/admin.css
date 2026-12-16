@@ -3,3 +3,108 @@
  * Estilos para el login, panel de administración, barra de herramientas del editor
  * Konva.js y tablas/formularios de gestión de productos.
  */
+* {
+    box-sizing: border-box;
+    font-family: system-ui, -apple-system, sans-serif;
+}
+
+body {
+    margin: 0;
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.topbar-admin {
+    background: #0f172a;
+    color: #fff;
+    padding: 12px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.topbar-admin a {
+    color: #38bdf8;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.editor-layout {
+    display: flex;
+    gap: 20px;
+    padding: 20px;
+}
+
+.toolbar-editor {
+    width: 260px;
+    background: #fff;
+    padding: 16px;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.toolbar-editor button,
+.toolbar-editor input {
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    font-size: 14px;
+}
+
+.toolbar-editor button {
+    cursor: pointer;
+    background: #f8fafc;
+    font-weight: 600;
+}
+
+.toolbar-editor button:hover:not(:disabled) {
+    background: #e2e8f0;
+}
+
+.toolbar-editor button:disabled,
+.toolbar-editor input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.acciones-elemento {
+    display: flex;
+    gap: 8px;
+}
+
+.acciones-elemento button {
+    flex: 1;
+}
+
+.btn-primary {
+    background: #0284c7 !important;
+    color: #fff;
+    border: none !important;
+}
+
+.btn-danger {
+    background: #fee2e2 !important;
+    color: #b91c1c;
+    border-color: #fca5a5 !important;
+}
+
+.canvas-wrapper {
+    overflow: auto;
+    background: #fff;
+    border: 2px solid #cbd5e1;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Cuadrícula visual de 20x20px de fondo */
+#lienzo-konva {
+    width: 1000px;
+    height: 700px;
+    background-size: 20px 20px;
+    background-image:
+        linear-gradient(to right, #e2e8f0 1px, transparent 1px),
+        linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
+}
