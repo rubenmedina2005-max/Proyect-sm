@@ -59,4 +59,27 @@ class PlanoController
             'mensaje' => $guardado ? 'Plano guardado' : 'Error al guardar en base de datos'
         ]);
     }
+    // Muestra el panel principal y el código QR del supermercado
+    public function mostrarDashboard(): void
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        // Datos de prueba mientras no esté conectado el login/BD real
+        $supermercado = [
+            'id_supermercado' => $_SESSION['id_supermercado'] ?? 1,
+            'nombre' => $_SESSION['nombre_supermercado'] ?? 'Supermercado Demo Paterna',
+            'codigo_qr' => $_SESSION['codigo_qr'] ?? 'SM-DEMO-001',
+            'rol' => $_SESSION['rol'] ?? 'encargado'
+        ];
+
+        // Construye la URL pública que abrirá el cliente al escanear el QR
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $basePath = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/'), '/\\');
+        $urlClienteQr = $scheme . '://' . $host . $basePath . '/index.php?r=mapa&qr=' . urlencode($supermercado['codigo_qr']);
+
+        require __DIR__ . '/../Views/admin/dashboard.php';
+    }
 }
