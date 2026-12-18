@@ -177,6 +177,27 @@
                 window.print();
             });
         });
+        const urlQr = <?= json_encode($urlClienteQr, JSON_UNESCAPED_SLASHES) ?>;
+const canvasQr = document.getElementById("canvas-qr");
+const estadoQr = document.getElementById("estado-qr");
+
+function pintarQrFallback() {
+    const img = document.createElement("img");
+    img.alt = "Código QR de acceso al mapa";
+    img.width = 220;
+    img.height = 220;
+    img.src = "https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=" + encodeURIComponent(urlQr);
+    canvasQr.replaceWith(img);
+    estadoQr.textContent = "QR cargado en modo respaldo.";
+}
+
+if (typeof QRCode !== "undefined" && canvasQr) {
+    QRCode.toCanvas(canvasQr, urlQr, { width: 220, margin: 2 }, (err) => {
+        if (err) pintarQrFallback();
+    });
+} else {
+    pintarQrFallback();
+}
     </script>
 </body>
 </html>
