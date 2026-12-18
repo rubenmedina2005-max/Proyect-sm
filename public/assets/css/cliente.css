@@ -3,6 +3,7 @@
  * Estilos específicos para la vista pública móvil del cliente (buscador superior,
  * contenedor del mapa 2D y tarjeta inferior con la ubicación en texto).
  */
+<<<<<<< HEAD
 
 
 /* Estilos generales de la página */
@@ -143,3 +144,5 @@ main {
     }
 }
 
+=======
+>>>>>>> origin/feature-editor-konva

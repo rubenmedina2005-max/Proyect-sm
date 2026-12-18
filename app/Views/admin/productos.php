@@ -2,14 +2,12 @@
 <?php
 /**
  * app/Views/admin/productos.php
- * Gestión del catálogo de productos (encargado y reponedor): listado, formulario
- * de alta/edición y mini-mapa interactivo para ubicar el producto haciendo clic.
+ * Gestión del catálogo de productos.
  */
 ?>
 
 <section id="gestion-productos">
 
-    <!-- Título de la página -->
     <h1>Gestión de productos</h1>
     <p>Administra los productos del supermercado y sus ubicaciones.</p>
 
@@ -18,9 +16,8 @@
 
         <h2>Añadir producto</h2>
 
-        <form id="form-producto">
+        <form id="form-producto" method="POST" action="index.php?r=productos_crear">
 
-            <!-- Nombre del producto -->
             <label for="nombre-producto">Nombre del producto:</label>
             <input
                 type="text"
@@ -30,7 +27,6 @@
                 required
             >
 
-            <!-- Categoría del producto -->
             <label for="categoria-producto">Categoría:</label>
             <input
                 type="text"
@@ -40,7 +36,6 @@
                 required
             >
 
-            <!-- Descripción de la ubicación -->
             <label for="descripcion-ubicacion">Descripción de la ubicación:</label>
             <input
                 type="text"
@@ -49,7 +44,11 @@
                 placeholder="Ej. Pasillo 3, estantería derecha"
             >
 
-            <!-- Botón para guardar el producto -->
+            <!-- Coordenadas seleccionadas en el mapa -->
+            <input type="hidden" id="coord-x" name="coord_x">
+            <input type="hidden" id="coord-y" name="coord_y">
+            <input type="hidden" id="id-elemento" name="id_elemento">
+
             <button type="submit" id="guardar-producto">
                 Guardar producto
             </button>
@@ -58,7 +57,7 @@
 
     </section>
 
-    <!-- Apartado para seleccionar la ubicación en el mapa -->
+    <!-- Selector de ubicación en el mapa -->
     <section id="selector-mapa">
 
         <h2>Ubicación en el mapa</h2>
@@ -69,7 +68,6 @@
             Aquí aparecerá el mapa del supermercado.
         </div>
 
-        <!-- Información de las coordenadas seleccionadas -->
         <p id="coordenadas-producto">
             Todavía no has seleccionado ninguna ubicación.
         </p>
@@ -83,13 +81,40 @@
 
         <div id="lista-productos">
 
-            <p>Aquí aparecerán los productos del supermercado.</p>
+            <?php if (!empty($productos)): ?>
+
+                <?php foreach ($productos as $producto): ?>
+
+                    <article class="producto">
+
+                        <h3>
+                            <?= htmlspecialchars($producto['nombre'] ?? '') ?>
+                        </h3>
+
+                        <p>
+                            Categoría:
+                            <?= htmlspecialchars($producto['categoria'] ?? '') ?>
+                        </p>
+
+                        <p>
+                            Ubicación:
+                            <?= htmlspecialchars($producto['descripcion_ubicacion'] ?? 'Sin ubicación') ?>
+                        </p>
+
+                    </article>
+
+                <?php endforeach; ?>
+
+            <?php else: ?>
+
+                <p>No hay productos registrados todavía.</p>
+
+            <?php endif; ?>
 
         </div>
 
     </section>
 
-    <script src="/assets/js/selector-ubicacion.js"></script> <!-- Hace que el navegador cargue el JavaScript que acabamos de crear. Sin esta conexión, el clic sobre el mapa no ejecutará nuestro código.-->
+    <script src="/assets/js/selector-ubicacion.js"></script>
 
 </section>
-
