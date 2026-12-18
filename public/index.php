@@ -8,6 +8,16 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+$versionedCss = static function (string $file): string {
+    $path = __DIR__ . '/assets/css/' . $file;
+    $modifiedAt = filemtime($path);
+    if ($modifiedAt === false) {
+        throw new RuntimeException('No se pudo determinar la versión del recurso CSS: ' . $file);
+    }
+
+    return 'assets/css/' . rawurlencode($file) . '?v=' . $modifiedAt;
+};
+
 $ruta = $_GET['r'] ?? 'dashboard';
 
 if ($ruta === 'mapa') {

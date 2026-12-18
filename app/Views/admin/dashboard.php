@@ -23,8 +23,8 @@ $urlQrJson = json_encode(
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#2563eb">
     <title>Panel de tienda · SuperMaps</title>
-    <link rel="stylesheet" href="assets/css/base.css">
-    <link rel="stylesheet" href="assets/css/admin.css">
+    <link rel="stylesheet" href="<?= $versionedCss('base.css') ?>">
+    <link rel="stylesheet" href="<?= $versionedCss('admin.css') ?>">
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
 </head>
 <body class="admin-page">

@@ -17,8 +17,8 @@ $editorRole = (string) ($_SESSION['rol'] ?? 'encargado');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#2563eb">
     <title>Editor de plano · SuperMaps</title>
-    <link rel="stylesheet" href="assets/css/base.css">
-    <link rel="stylesheet" href="assets/css/admin.css">
+    <link rel="stylesheet" href="<?= $versionedCss('base.css') ?>">
+    <link rel="stylesheet" href="<?= $versionedCss('admin.css') ?>">
     <script src="https://unpkg.com/konva@9/konva.min.js"></script>
 </head>
 <body class="admin-page">

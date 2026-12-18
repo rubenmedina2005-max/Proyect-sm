@@ -12,8 +12,8 @@ $codigoQr = trim((string) ($_GET['qr'] ?? ''));
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#2563eb">
     <title>Mapa de tienda · SuperMaps</title>
-    <link rel="stylesheet" href="assets/css/base.css">
-    <link rel="stylesheet" href="assets/css/cliente.css">
+    <link rel="stylesheet" href="<?= $versionedCss('base.css') ?>">
+    <link rel="stylesheet" href="<?= $versionedCss('cliente.css') ?>">
     <script src="https://unpkg.com/konva@9/konva.min.js"></script>
 </head>
 <body class="client-page">
