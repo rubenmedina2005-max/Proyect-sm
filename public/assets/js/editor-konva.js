@@ -225,6 +225,13 @@ document.addEventListener("DOMContentLoaded", () => {
             const data = await resp.json();
 
             if (data.ok) {
+                if (Array.isArray(data.elementos)) {
+                    layer.find("Group").forEach((grupo, index) => {
+                        if (data.elementos[index]) {
+                            grupo.setAttr("id_elemento", data.elementos[index].id_elemento);
+                        }
+                    });
+                }
                 estadoGuardado.textContent = "Plano guardado correctamente.";
             } else {
                 estadoGuardado.textContent = "Error: " + (data.mensaje || "No se pudo guardar");

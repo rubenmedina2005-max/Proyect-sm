@@ -82,7 +82,8 @@ try {
             $ok = $planoModel->guardarElementosPlano($idSupermercado, $limpios);
             responderJson($ok ? 200 : 500, [
                 'ok' => $ok,
-                'mensaje' => $ok ? 'Plano guardado en MySQL' : 'Error al guardar el plano'
+                'mensaje' => $ok ? 'Plano guardado en MySQL' : 'Error al guardar el plano',
+                'elementos' => $ok ? $limpios : [],
             ]);
 
         case 'plano_publico':
