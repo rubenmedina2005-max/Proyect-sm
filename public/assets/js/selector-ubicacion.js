@@ -3,6 +3,7 @@
  * Mini-mapa interactivo en la pantalla de productos: dibuja el plano actual y captura
  * las coordenadas (X, Y) y el elemento seleccionado al hacer clic sobre una estantería.
  */
+<<<<<<< HEAD
 
 
 
@@ -43,3 +44,5 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
 });
+=======
+>>>>>>> origin/feature-editor-konva

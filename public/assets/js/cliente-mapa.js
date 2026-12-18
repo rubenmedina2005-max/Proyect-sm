@@ -3,6 +3,7 @@
  * Lógica del cliente en navegador: renderizado del plano en modo lectura con Konva.js,
  * búsqueda AJAX al escribir, pin animado en el producto y marcador de posición del usuario.
  */
+<<<<<<< HEAD
 
 
 /* Buscador de productos de SuperMaps */
@@ -36,3 +37,5 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
 });
+=======
+>>>>>>> origin/feature-editor-konva
