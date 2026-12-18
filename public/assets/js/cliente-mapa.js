@@ -13,6 +13,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // Obtenemos el campo de búsqueda y el apartado de resultados
     let buscador = document.getElementById("buscar-producto");
     let resultado = document.getElementById("resultado-ubicacion");
+    let mapa = document.getElementById("mapa");
 
     // Comprobamos que los elementos existen
     if (buscador && resultado) {
