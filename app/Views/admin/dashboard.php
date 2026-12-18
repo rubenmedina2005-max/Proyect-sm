@@ -4,6 +4,15 @@
  * Panel principal tras iniciar sesión: resumen del establecimiento, enlace/código QR
  * de la tienda y accesos rápidos al editor de planos y gestión de productos.
  */
+/**
+ * @var array{
+ *     id_supermercado: int|string,
+ *     nombre: string,
+ *     codigo_qr: string,
+ *     rol: string
+ * } $supermercado
+ * @var string $urlClienteQr
+ */
 ?>
 <!DOCTYPE html>
 <html lang="es">

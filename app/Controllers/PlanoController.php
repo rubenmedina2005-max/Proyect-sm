@@ -4,7 +4,7 @@
  * Controlador exclusivo para el rol 'encargado'. Permite cargar, crear,
  * editar y guardar los elementos 2D del plano (estanterías, neveras, cajas, etc.).
  */
-
+require_once __DIR__ . '/../Models/PlanoModel.php';
 class PlanoController
 {
     private PlanoModel $planoModel;
