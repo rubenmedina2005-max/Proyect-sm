@@ -3,3 +3,143 @@
  * Estilos específicos para la vista pública móvil del cliente (buscador superior,
  * contenedor del mapa 2D y tarjeta inferior con la ubicación en texto).
  */
+
+
+/* Estilos generales de la página */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f4f7f5;
+    color: #26332c;
+}
+
+
+/* Cabecera de SuperMaps */
+
+header {
+    background-color: #025740;
+    color: white;
+    padding: 20px;
+    text-align: center;
+}
+
+header h1 {
+    font-size: 28px;
+    margin-bottom: 5px;
+}
+
+header p {
+    font-size: 14px;
+}
+
+
+/* Contenedor principal */
+
+main {
+    width: 90%;
+    max-width: 800px;
+    margin: 25px auto;
+}
+
+
+/* Buscador de productos */
+
+#buscador {
+    background-color: white;
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+}
+
+#buscador h2 {
+    font-size: 20px;
+    margin-bottom: 15px;
+}
+
+/* Campo donde el cliente escribe el producto */
+
+#buscar-producto {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 16px;
+}
+
+
+/* Mapa del supermercado */
+
+#contenedor-mapa {
+    background-color: white;
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+}
+
+#contenedor-mapa h2 {
+    font-size: 20px;
+    margin-bottom: 15px;
+}
+
+/* Espacio donde aparecerá el plano */
+
+#mapa {
+    width: 100%;
+    min-height: 350px;
+    background-color: #e5eee8;
+    border: 2px dashed #74a57f;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    color: #45634e;
+}
+
+
+/* Información sobre la ubicación del producto */
+
+#informacion-ubicacion {
+    background-color: white;
+    padding: 20px;
+    border-radius: 12px;
+}
+
+#informacion-ubicacion h2 {
+    font-size: 20px;
+    margin-bottom: 10px;
+}
+
+/* Texto donde se mostrará la ubicación */
+
+#resultado-ubicacion {
+    font-size: 16px;
+    line-height: 1.5;
+}
+
+
+/* Adaptación del diseño a móviles */
+
+@media (max-width: 600px) {
+
+    main {
+        width: 94%;
+        margin: 15px auto;
+    }
+
+    header h1 {
+        font-size: 24px;
+    }
+
+    #mapa {
+        min-height: 280px;
+    }
+}
+
