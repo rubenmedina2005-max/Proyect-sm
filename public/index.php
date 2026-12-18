@@ -4,17 +4,26 @@
  * Punto de entrada único (Front Controller) para las páginas HTML de la web.
  * Lee la ruta solicitada (?r=...) y delega la ejecución al controlador correspondiente.
  */
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 $ruta = $_GET['r'] ?? 'dashboard';
 
-if ($ruta === 'editor') {
+if ($ruta === 'mapa') {
+    require __DIR__ . '/../app/Views/cliente/mapa_qr.php';
+} elseif ($ruta === 'editor') {
     require __DIR__ . '/../app/Views/admin/editor_plano.php';
 } else {
     $supermercado = [
-        'id_supermercado' => 1,
-        'nombre' => 'Supermercado Demo Paterna',
-        'codigo_qr' => 'SM-DEMO-001',
-        'rol' => 'encargado'
+        'id_supermercado' => (int) ($_SESSION['id_supermercado'] ?? 1),
+        'nombre' => (string) ($_SESSION['nombre_supermercado'] ?? 'SuperMercado Centro'),
+        'codigo_qr' => (string) ($_SESSION['codigo_qr'] ?? 'qr-super-centro-01'),
+        'rol' => (string) ($_SESSION['rol'] ?? 'encargado'),
     ];
-    $urlClienteQr = 'http://localhost/DWES/supermaps/public/index.php?r=mapa&qr=SM-DEMO-001';
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $basePath = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/'), '/\\');
+    $urlClienteQr = $scheme . '://' . $host . $basePath . '/index.php?r=mapa&qr=' . urlencode($supermercado['codigo_qr']);
     require __DIR__ . '/../app/Views/admin/dashboard.php';
 }

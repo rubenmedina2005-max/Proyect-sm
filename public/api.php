@@ -16,17 +16,43 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../app/Models/PlanoModel.php';
+require_once __DIR__ . '/../app/Support/PlanoPayload.php';
 // Añade aquí ProductoModel / SupermercadoModel cuando estén listos
 
 function responderJson(int $status, array $payload): never
 {
     http_response_code($status);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
 
 $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$acciones = [
+    'obtener_plano_admin',
+    'obtener_resumen_admin',
+    'guardar_plano',
+    'plano_publico',
+    'buscar_productos',
+];
+
+if (!in_array($action, $acciones, true)) {
+    responderJson(404, ['ok' => false, 'mensaje' => 'Acción no reconocida']);
+}
+
+$metodoEsperado = in_array($action, ['guardar_plano'], true) ? 'POST' : 'GET';
+if ($method !== $metodoEsperado) {
+    responderJson(405, ['ok' => false, 'mensaje' => 'Método no permitido']);
+}
+
+if (in_array($action, ['obtener_plano_admin', 'obtener_resumen_admin', 'guardar_plano'], true)) {
+    if (empty($_SESSION['id_usuario']) || empty($_SESSION['id_supermercado'])) {
+        responderJson(401, ['ok' => false, 'mensaje' => 'No autenticado']);
+    }
+    if (($_SESSION['rol'] ?? '') !== 'encargado') {
+        responderJson(403, ['ok' => false, 'mensaje' => 'Solo el encargado puede acceder al plano']);
+    }
+}
 
 try {
     $pdo = Database::getConnection();
@@ -34,48 +60,32 @@ try {
 
     switch ($action) {
         case 'obtener_plano_admin':
-            if ($method !== 'GET') {
-                responderJson(405, ['ok' => false, 'mensaje' => 'Método no permitido']);
-            }
-            if (empty($_SESSION['id_usuario']) || empty($_SESSION['id_supermercado'])) {
-                responderJson(401, ['ok' => false, 'mensaje' => 'No autenticado']);
-            }
             $idSupermercado = (int) $_SESSION['id_supermercado'];
             $elementos = $planoModel->obtenerElementosPorSupermercado($idSupermercado);
             responderJson(200, ['ok' => true, 'elementos' => $elementos]);
 
-        case 'guardar_plano':
-            if ($method !== 'POST') {
-                responderJson(405, ['ok' => false, 'mensaje' => 'Método no permitido']);
+        case 'obtener_resumen_admin':
+            $idSupermercado = (int) $_SESSION['id_supermercado'];
+            $resumen = $planoModel->obtenerResumenPorSupermercado($idSupermercado);
+            if ($resumen === null) {
+                responderJson(404, ['ok' => false, 'mensaje' => 'Supermercado no encontrado']);
             }
-            if (empty($_SESSION['id_usuario']) || ($_SESSION['rol'] ?? '') !== 'encargado') {
-                responderJson(403, ['ok' => false, 'mensaje' => 'Solo el encargado puede guardar el plano']);
-            }
+            responderJson(200, ['ok' => true, 'resumen' => $resumen]);
 
+        case 'guardar_plano':
             $raw = file_get_contents('php://input');
-            $body = json_decode($raw ?: '', true);
+            try {
+                $body = json_decode($raw ?: '', true, 512, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                responderJson(400, ['ok' => false, 'mensaje' => 'El cuerpo debe contener JSON válido']);
+            }
             if (!is_array($body) || !isset($body['elementos']) || !is_array($body['elementos'])) {
                 responderJson(400, ['ok' => false, 'mensaje' => 'JSON inválido: falta el array elementos']);
             }
-
-            // Sanitizar y acotar cada elemento antes de tocar SQL
-            $limpios = [];
-            $tiposPermitidos = ['estanteria', 'nevera', 'caja', 'entrada', 'stand'];
-            foreach ($body['elementos'] as $el) {
-                if (!is_array($el)) {
-                    continue;
-                }
-                $tipo = in_array($el['tipo'] ?? '', $tiposPermitidos, true) ? $el['tipo'] : 'estanteria';
-                $limpios[] = [
-                    'id_elemento' => isset($el['id_elemento']) ? (string) $el['id_elemento'] : null,
-                    'tipo'         => $tipo,
-                    'etiqueta'     => mb_substr(trim((string) ($el['etiqueta'] ?? 'Elemento')), 0, 80),
-                    'pos_x'        => max(0, min(1000, (int) round((float) ($el['pos_x'] ?? 0)))),
-                    'pos_y'        => max(0, min(700,  (int) round((float) ($el['pos_y'] ?? 0)))),
-                    'ancho'        => max(20, min(1000, (int) round((float) ($el['ancho'] ?? 100)))),
-                    'alto'         => max(20, min(700,  (int) round((float) ($el['alto'] ?? 60)))),
-                    'rotacion'     => ((int) round((float) ($el['rotacion'] ?? 0))) % 360,
-                ];
+            try {
+                $limpios = PlanoPayload::normalizar($body['elementos']);
+            } catch (InvalidArgumentException $e) {
+                responderJson(400, ['ok' => false, 'mensaje' => $e->getMessage()]);
             }
 
             $idSupermercado = (int) $_SESSION['id_supermercado'];

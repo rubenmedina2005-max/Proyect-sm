@@ -36,11 +36,54 @@ class PlanoModel
         return $stmt->fetchAll();
     }
 
+    public function obtenerResumenPorSupermercado(int $idSupermercado): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT s.codigo_qr, p.estado, p.actualizado_en,
+                    COUNT(e.id_elemento) AS total_elementos
+             FROM supermercados s
+             LEFT JOIN planos p ON p.id_plano = (
+                 SELECT id_plano
+                 FROM planos
+                 WHERE id_supermercado = s.id_supermercado
+                 ORDER BY id_plano ASC
+                 LIMIT 1
+             )
+             LEFT JOIN elementos_plano e ON e.id_plano = p.id_plano
+             WHERE s.id_supermercado = :id_supermercado
+             GROUP BY s.id_supermercado, s.codigo_qr, p.id_plano, p.estado, p.actualizado_en'
+        );
+        $stmt->execute(['id_supermercado' => $idSupermercado]);
+        $resumen = $stmt->fetch();
+
+        if ($resumen === false) {
+            return null;
+        }
+
+        return [
+            'total_elementos' => (int) $resumen['total_elementos'],
+            'ultimo_guardado' => $resumen['actualizado_en'],
+            'estado_plano' => $resumen['estado'],
+            'qr_activo' => $resumen['codigo_qr'] !== null && $resumen['codigo_qr'] !== '',
+        ];
+    }
+
     public function guardarElementosPlano(int $idSupermercado, array &$elementos): bool
     {
         $this->pdo->beginTransaction();
 
         try {
+            $stmt = $this->pdo->prepare(
+                'SELECT id_supermercado
+                 FROM supermercados
+                 WHERE id_supermercado = :id_supermercado
+                 FOR UPDATE'
+            );
+            $stmt->execute(['id_supermercado' => $idSupermercado]);
+            if ($stmt->fetchColumn() === false) {
+                throw new RuntimeException('El supermercado de la sesión no existe.');
+            }
+
             $stmt = $this->pdo->prepare(
                 'SELECT id_plano
                  FROM planos
@@ -133,6 +176,11 @@ class PlanoModel
                     ]);
                 }
             }
+
+            $stmt = $this->pdo->prepare(
+                'UPDATE planos SET actualizado_en = CURRENT_TIMESTAMP WHERE id_plano = :id_plano'
+            );
+            $stmt->execute(['id_plano' => $idPlano]);
 
             $this->pdo->commit();
             return true;

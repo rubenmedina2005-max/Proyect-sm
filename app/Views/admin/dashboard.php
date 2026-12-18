@@ -1,203 +1,252 @@
 <?php
 /**
  * app/Views/admin/dashboard.php
- * Panel principal tras iniciar sesión: resumen del establecimiento, enlace/código QR
- * de la tienda y accesos rápidos al editor de planos y gestión de productos.
- */
-/**
- * @var array{
- *     id_supermercado: int|string,
- *     nombre: string,
- *     codigo_qr: string,
- *     rol: string
- * } $supermercado
+ * Resumen de tienda, métricas operativas y QR del mapa público.
+ *
+ * @var array $supermercado
  * @var string $urlClienteQr
  */
+$storeId = (int) ($supermercado['id_supermercado'] ?? 0);
+$storeName = (string) ($supermercado['nombre'] ?? 'Supermercado');
+$storeQr = (string) ($supermercado['codigo_qr'] ?? '');
+$storeRole = (string) ($supermercado['rol'] ?? 'encargado');
+$escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$urlQrJson = json_encode(
+    $urlClienteQr,
+    JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+);
 ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard y Código QR - SuperMaps</title>
+    <meta name="theme-color" content="#2563eb">
+    <title>Panel de tienda · SuperMaps</title>
     <link rel="stylesheet" href="assets/css/base.css">
     <link rel="stylesheet" href="assets/css/admin.css">
-    <!-- Librería ligera para generar código QR en canvas -->
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
-    <style>
-        .dashboard-grid {
-            max-width: 1100px;
-            margin: 24px auto;
-            padding: 0 20px;
-            display: grid;
-            grid-template-columns: 1.3fr 1fr;
-            gap: 24px;
-        }
-        .card-panel {
-            background: #ffffff;
-            border-radius: 10px;
-            padding: 20px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-        }
-        .acciones-rapidas {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-top: 16px;
-        }
-        .btn-link-card {
-            display: inline-block;
-            padding: 12px 16px;
-            border-radius: 8px;
-            background: #0284c7;
-            color: #ffffff;
-            text-decoration: none;
-            font-weight: 600;
-        }
-        .btn-link-card.secundario {
-            background: #e2e8f0;
-            color: #0f172a;
-        }
-        .qr-box {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 12px;
-            text-align: center;
-        }
-        .qr-url-texto {
-            width: 100%;
-            font-size: 12px;
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            padding: 8px;
-            word-break: break-all;
-        }
-        .qr-botones {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            justify-content: center;
-        }
-        .qr-botones button {
-            padding: 9px 14px;
-            border-radius: 6px;
-            border: 1px solid #cbd5e1;
-            background: #f8fafc;
-            font-weight: 600;
-            cursor: pointer;
-        }
-        @media (max-width: 820px) {
-            .dashboard-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-        @media print {
-            .topbar-admin, .acciones-rapidas, .qr-botones, .qr-url-texto, .no-print {
-                display: none !important;
-            }
-            .card-panel {
-                box-shadow: none;
-            }
-        }
-    </style>
 </head>
-<body>
+<body class="admin-page">
     <header class="topbar-admin">
-        <h1>SuperMaps · Panel de Tienda</h1>
-        <nav>
-            <a href="index.php?r=editor">Ir al Editor 2D</a>
+        <a class="brand-lockup" href="index.php?r=dashboard">
+            <span class="brand-icon" aria-hidden="true">SM</span>
+            <span>SuperMaps</span>
+        </a>
+        <nav class="breadcrumb" aria-label="Migas de pan">
+            <span>Administración</span><span aria-hidden="true">/</span><strong>Panel de tienda</strong>
         </nav>
+        <div class="topbar-meta">
+            <span class="badge"><?= $escape($storeName) ?></span>
+            <span class="badge badge-role"><?= $escape($storeRole) ?></span>
+            <button type="button" class="button button-quiet" id="btn-tema" aria-label="Cambiar tema">Tema oscuro</button>
+            <a class="button-link" href="index.php?r=editor">Abrir editor</a>
+        </div>
     </header>
 
-    <main class="dashboard-grid">
-        <section class="card-panel">
-            <h2><?= htmlspecialchars($supermercado['nombre'], ENT_QUOTES, 'UTF-8') ?></h2>
-            <p class="no-print">
-                <strong>Código de tienda:</strong> <?= htmlspecialchars($supermercado['codigo_qr'], ENT_QUOTES, 'UTF-8') ?> ·
-                <strong>Rol:</strong> <?= htmlspecialchars($supermercado['rol'], ENT_QUOTES, 'UTF-8') ?>
-            </p>
-            <p>
-                Gestiona la distribución de pasillos, estanterías y neveras en el editor 2D o descarga el código QR para colocarlo en la entrada del supermercado.
-            </p>
-
-            <div class="acciones-rapidas">
-                <a class="btn-link-card" href="index.php?r=editor">Abrir Editor de Plano 2D</a>
-                <a class="btn-link-card secundario" href="index.php?r=productos">Gestionar Productos</a>
-                <a class="btn-link-card secundario" href="<?= htmlspecialchars($urlClienteQr, ENT_QUOTES, 'UTF-8') ?>" target="_blank">Probar Vista Cliente</a>
+    <main class="page-shell" data-supermercado-id="<?= $storeId ?>">
+        <div class="page-heading">
+            <div>
+                <p class="eyebrow">Vista general</p>
+                <h1>Tu tienda, de un vistazo</h1>
+                <p>Consulta el estado del plano y comparte el acceso público con un QR listo para imprimir.</p>
             </div>
-        </section>
+        </div>
 
-        <section class="card-panel qr-box">
-            <h3>Código QR de acceso al mapa</h3>
-            <canvas id="canvas-qr" width="220" height="220"></canvas>
-            <div class="qr-url-texto" id="texto-url-qr"><?= htmlspecialchars($urlClienteQr, ENT_QUOTES, 'UTF-8') ?></div>
+        <div class="dashboard-grid">
+            <div class="dashboard-main">
+                <section class="card-panel dashboard-intro">
+                    <h1><?= $escape($storeName) ?></h1>
+                    <div class="dashboard-store-meta">
+                        <span class="badge">Tienda <?= $escape($storeQr ?: 'Sin código QR') ?></span>
+                        <span class="badge badge-role"><?= $escape($storeRole) ?></span>
+                    </div>
+                    <p>Gestiona la distribución de estanterías, neveras, cajas y accesos. El plano conserva las coordenadas del mapa público y del localizador de productos.</p>
+                    <div class="quick-actions">
+                        <a class="button button-primary" href="index.php?r=editor">Editar plano</a>
+                        <a class="button" href="index.php?r=productos">Gestionar productos</a>
+                        <a class="button" href="<?= $escape($urlClienteQr) ?>" target="_blank" rel="noopener noreferrer">Probar vista cliente</a>
+                    </div>
+                </section>
 
-            <div class="qr-botones">
-                <button type="button" id="btn-copiar-url">Copiar enlace</button>
-                <button type="button" id="btn-descargar-qr">Descargar PNG</button>
-                <button type="button" id="btn-imprimir-qr">Imprimir</button>
+                <section class="metric-grid" aria-label="Métricas de la tienda">
+                    <article class="card-panel metric-card">
+                        <span class="metric-label">Elementos en el plano</span>
+                        <strong class="metric-value" id="metrica-elementos">—</strong>
+                        <span class="metric-note">Muebles y accesos</span>
+                    </article>
+                    <article class="card-panel metric-card">
+                        <span class="metric-label">Último guardado</span>
+                        <strong class="metric-value" id="metrica-guardado">—</strong>
+                        <span class="metric-note" id="nota-guardado">Sincronizado con MySQL</span>
+                    </article>
+                    <article class="card-panel metric-card">
+                        <span class="metric-label">Estado del QR</span>
+                        <strong class="metric-value" id="metrica-qr">Comprobando</strong>
+                        <span class="metric-note" id="nota-qr">Acceso público de la tienda</span>
+                    </article>
+                </section>
             </div>
-            <p id="estado-qr" aria-live="polite"></p>
-        </section>
+
+            <section class="card-panel qr-panel" aria-labelledby="titulo-qr">
+                <h2 id="titulo-qr">Código QR del mapa</h2>
+                <p class="panel-hint">Escanéalo para abrir el plano público de esta tienda.</p>
+                <div class="qr-frame" id="contenedor-qr">
+                    <canvas id="canvas-qr" width="220" height="220" aria-label="Código QR de acceso al mapa"></canvas>
+                </div>
+                <input class="qr-url" id="texto-url-qr" type="text" readonly value="<?= $escape($urlClienteQr) ?>" aria-label="Enlace del mapa">
+                <div class="qr-actions no-print">
+                    <button type="button" class="button" id="btn-copiar-url">Copiar enlace</button>
+                    <button type="button" class="button" id="btn-descargar-qr">Descargar PNG</button>
+                    <button type="button" class="button" id="btn-imprimir-qr">Imprimir QR</button>
+                </div>
+                <p id="estado-qr" class="status-message" role="status" aria-live="polite">Generando código QR...</p>
+            </section>
+        </div>
     </main>
 
     <script>
         document.addEventListener("DOMContentLoaded", () => {
-            const urlQr = <?= json_encode($urlClienteQr, JSON_UNESCAPED_SLASHES) ?>;
-            const canvasQr = document.getElementById("canvas-qr");
-            const estadoQr = document.getElementById("estado-qr");
+            const urlQr = <?= $urlQrJson ?: '""' ?>;
+            const storeId = <?= $storeId ?>;
+            const canvas = document.getElementById("canvas-qr");
+            const frame = document.getElementById("contenedor-qr");
+            const statusQr = document.getElementById("estado-qr");
 
-            if (typeof QRCode !== "undefined" && canvasQr) {
-                QRCode.toCanvas(canvasQr, urlQr, { width: 220, margin: 2 }, (err) => {
-                    if (err) {
-                        estadoQr.textContent = "No se pudo generar el QR.";
-                    }
-                });
+            function setQrStatus(text) {
+                statusQr.textContent = text;
             }
 
-            document.getElementById("btn-copiar-url")?.addEventListener("click", async () => {
+            function showQrFallback() {
+                const image = new Image();
+                image.alt = "Código QR de acceso al mapa";
+                image.width = 220;
+                image.height = 220;
+                image.src = "https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=" + encodeURIComponent(urlQr);
+                image.addEventListener("load", () => {
+                    frame.replaceChildren(image);
+                    setQrStatus("QR de respaldo listo.");
+                }, { once: true });
+                image.addEventListener("error", () => {
+                    const fallback = document.createElement("div");
+                    fallback.className = "qr-fallback";
+                    const message = document.createElement("strong");
+                    message.textContent = "No se pudo generar la imagen del QR.";
+                    const link = document.createElement("a");
+                    link.href = urlQr;
+                    link.textContent = "Abrir el mapa de la tienda";
+                    fallback.append(message, link);
+                    frame.replaceChildren(fallback);
+                    setQrStatus("El enlace sigue disponible; revisa la conexión para generar el QR.");
+                }, { once: true });
+            }
+
+            if (typeof QRCode !== "undefined" && canvas && urlQr) {
+                QRCode.toCanvas(canvas, urlQr, { width: 220, margin: 2, color: { dark: "#172033", light: "#ffffff" } }, (error) => {
+                    if (error) {
+                        showQrFallback();
+                    } else {
+                        setQrStatus("QR listo para descargar o imprimir.");
+                    }
+                });
+            } else {
+                showQrFallback();
+            }
+
+            document.getElementById("btn-copiar-url").addEventListener("click", async () => {
                 try {
                     await navigator.clipboard.writeText(urlQr);
-                    estadoQr.textContent = "Enlace copiado al portapapeles.";
+                    setQrStatus("Enlace copiado al portapapeles.");
                 } catch {
-                    estadoQr.textContent = "Copia el enlace manualmente desde el recuadro.";
+                    const input = document.getElementById("texto-url-qr");
+                    input.focus();
+                    input.select();
+                    setQrStatus("Enlace seleccionado: cópialo con Ctrl+C.");
                 }
             });
 
-            document.getElementById("btn-descargar-qr")?.addEventListener("click", () => {
-                const enlace = document.createElement("a");
-                enlace.download = "qr-supermercado.png";
-                enlace.href = canvasQr.toDataURL("image/png");
-                enlace.click();
+            document.getElementById("btn-descargar-qr").addEventListener("click", async () => {
+                try {
+                    let urlDescarga;
+                    let revocarUrl = false;
+                    if (typeof QRCode !== "undefined") {
+                        urlDescarga = await QRCode.toDataURL(urlQr, { width: 440, margin: 3 });
+                    } else {
+                        const imagen = frame.querySelector("img");
+                        if (!imagen) {
+                            throw new Error("La imagen de respaldo todavía no está disponible.");
+                        }
+                        const response = await fetch(imagen.src);
+                        if (!response.ok) {
+                            throw new Error("No se pudo descargar la imagen de respaldo.");
+                        }
+                        urlDescarga = URL.createObjectURL(await response.blob());
+                        revocarUrl = true;
+                    }
+                    const link = document.createElement("a");
+                    link.download = "qr-supermercado.png";
+                    link.href = urlDescarga;
+                    link.click();
+                    if (revocarUrl) window.setTimeout(() => URL.revokeObjectURL(urlDescarga), 1000);
+                    setQrStatus("Descarga del QR iniciada.");
+                } catch {
+                    setQrStatus("No se pudo descargar el QR. Puedes imprimir esta tarjeta.");
+                }
             });
 
-            document.getElementById("btn-imprimir-qr")?.addEventListener("click", () => {
-                window.print();
+            document.getElementById("btn-imprimir-qr").addEventListener("click", () => window.print());
+
+            const storageKey = `supermaps:${storeId}:appearance`;
+            const themeButton = document.getElementById("btn-tema");
+            let appearance = {};
+            try {
+                appearance = JSON.parse(localStorage.getItem(storageKey) || "{}");
+            } catch {
+                appearance = {};
+            }
+            document.documentElement.dataset.theme = appearance.theme === "dark" ? "dark" : "light";
+            if (/^#[0-9a-f]{6}$/i.test(appearance.colorMarca || "")) {
+                document.documentElement.style.setProperty("--color-brand", appearance.colorMarca);
+                document.documentElement.style.setProperty("--color-brand-hover", appearance.colorMarca);
+            }
+            themeButton.textContent = appearance.theme === "dark" ? "Tema claro" : "Tema oscuro";
+            themeButton.addEventListener("click", () => {
+                appearance.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+                document.documentElement.dataset.theme = appearance.theme;
+                themeButton.textContent = appearance.theme === "dark" ? "Tema claro" : "Tema oscuro";
+                try {
+                    localStorage.setItem(storageKey, JSON.stringify(appearance));
+                } catch {
+                    setQrStatus("El tema cambió, pero no se pudo guardar en este dispositivo.");
+                }
             });
+
+            fetch("api.php?action=obtener_resumen_admin", { headers: { "Accept": "application/json" } })
+                .then(async (response) => {
+                    const data = await response.json();
+                    if (!response.ok || !data.ok) {
+                        throw new Error(data.mensaje || "No se pudo cargar el resumen.");
+                    }
+                    return data.resumen;
+                })
+                .then((resumen) => {
+                    document.getElementById("metrica-elementos").textContent = resumen.total_elementos;
+                    const ultimoGuardado = resumen.ultimo_guardado
+                        ? new Date(resumen.ultimo_guardado.replace(" ", "T")).toLocaleString("es-ES", {
+                            dateStyle: "medium",
+                            timeStyle: "short"
+                        })
+                        : "Sin guardar";
+                    document.getElementById("metrica-guardado").textContent = ultimoGuardado;
+                    document.getElementById("metrica-qr").textContent = resumen.qr_activo ? "Activo" : "Pendiente";
+                    document.getElementById("nota-qr").textContent = resumen.estado_plano || "Acceso público de la tienda";
+                })
+                .catch(() => {
+                    document.getElementById("nota-guardado").textContent = "Inicia sesión como encargado para ver datos en vivo.";
+                    document.getElementById("metrica-qr").textContent = urlQr ? "Enlace listo" : "Pendiente";
+                    document.getElementById("nota-qr").textContent = "El QR se muestra aunque no haya sesión activa.";
+                });
         });
-        const urlQr = <?= json_encode($urlClienteQr, JSON_UNESCAPED_SLASHES) ?>;
-const canvasQr = document.getElementById("canvas-qr");
-const estadoQr = document.getElementById("estado-qr");
-
-function pintarQrFallback() {
-    const img = document.createElement("img");
-    img.alt = "Código QR de acceso al mapa";
-    img.width = 220;
-    img.height = 220;
-    img.src = "https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=" + encodeURIComponent(urlQr);
-    canvasQr.replaceWith(img);
-    estadoQr.textContent = "QR cargado en modo respaldo.";
-}
-
-if (typeof QRCode !== "undefined" && canvasQr) {
-    QRCode.toCanvas(canvasQr, urlQr, { width: 220, margin: 2 }, (err) => {
-        if (err) pintarQrFallback();
-    });
-} else {
-    pintarQrFallback();
-}
     </script>
 </body>
 </html>
