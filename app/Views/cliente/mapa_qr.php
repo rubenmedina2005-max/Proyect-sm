@@ -35,7 +35,15 @@ $codigoQr = trim((string) ($_GET['qr'] ?? ''));
                 <strong>Plano de la tienda</strong>
                 <span>Vista de referencia · 1000 × 700 px</span>
             </div>
-            <div id="mapa-cliente" role="img" aria-label="Distribución de estanterías, neveras, cajas y accesos"></div>
+            <form class="client-product-search" id="form-buscar-producto" role="search">
+                <label for="input-buscar-producto">Buscar producto</label>
+                <div class="client-search-row">
+                    <input type="search" id="input-buscar-producto" placeholder="Ej. leche, carnes, limpieza" autocomplete="off">
+                    <button type="submit" class="button button-primary">Buscar</button>
+                </div>
+                <div id="resultados-productos" class="client-product-results" aria-live="polite"></div>
+            </form>
+            <div id="mapa-cliente" role="img" aria-label="Distribución de estanterías, cajas, entradas y baños"></div>
             <p class="client-map-status" id="estado-mapa" role="status" aria-live="polite">Cargando plano...</p>
         </section>
     </main>

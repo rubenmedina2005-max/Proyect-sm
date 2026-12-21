@@ -13,13 +13,74 @@ class PlanoModel
     public function __construct(PDO $pdo)
     {
         $this->pdo = $pdo;
+        $this->garantizarCatalogoPlano();
+    }
+
+    private function garantizarCatalogoPlano(): void
+    {
+        $columnas = $this->pdo->query(
+            "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'elementos_plano'"
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        if (!in_array('metadata', $columnas, true)) {
+            $this->pdo->exec(
+                'ALTER TABLE elementos_plano ADD COLUMN metadata JSON NULL AFTER color'
+            );
+        }
+
+        $pasillos = $this->pdo->query(
+            "SELECT id_elemento FROM elementos_plano WHERE tipo IN ('pasillo', 'pasillo_info')"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        if ($pasillos !== []) {
+            $eliminarPasillos = $this->pdo->prepare(
+                'DELETE FROM elementos_plano WHERE id_elemento = :id_elemento'
+            );
+            foreach ($pasillos as $idPasillo) {
+                $eliminarPasillos->execute(['id_elemento' => (int) $idPasillo]);
+            }
+        }
+
+        $legacy = $this->pdo->query(
+            "SELECT id_elemento, tipo, etiqueta, metadata
+             FROM elementos_plano
+             WHERE tipo IN ('nevera', 'stand')"
+        )->fetchAll();
+
+        $actualizar = $this->pdo->prepare(
+            'UPDATE elementos_plano SET tipo = :tipo, metadata = :metadata WHERE id_elemento = :id_elemento'
+        );
+        foreach ($legacy as $fila) {
+            $tipoLegado = (string) $fila['tipo'];
+            $metadata = [
+                'version' => 1,
+                'subtipo' => $tipoLegado === 'stand' ? 'stand' : 'estanteria',
+                'nevera' => $tipoLegado === 'nevera' ? 'ambos' : 'ninguno',
+                'secciones' => [[
+                    'id' => 'tramo-1',
+                    'etiqueta' => (string) $fila['etiqueta'],
+                    'categoria' => $tipoLegado === 'nevera' ? 'Lácteos' : 'Otro',
+                    'color' => $tipoLegado === 'nevera' ? '#2563eb' : '#64748b',
+                ]],
+            ];
+            $actualizar->execute([
+                'tipo' => $tipoLegado === 'stand' ? 'stand' : 'estanteria',
+                'metadata' => json_encode($metadata, JSON_UNESCAPED_UNICODE),
+                'id_elemento' => (int) $fila['id_elemento'],
+            ]);
+        }
+
+        $this->pdo->exec(
+            "ALTER TABLE elementos_plano
+             MODIFY COLUMN tipo ENUM('estanteria','stand','caja','entrada','bano') NOT NULL"
+        );
     }
 
     public function obtenerElementosPorSupermercado(int $idSupermercado): array
     {
         $stmt = $this->pdo->prepare(
             'SELECT e.id_elemento, e.tipo, e.etiqueta, e.pos_x, e.pos_y,
-                    e.ancho, e.alto, e.rotacion
+                    e.ancho, e.alto, e.rotacion, e.metadata
              FROM planos p
              INNER JOIN elementos_plano e ON e.id_plano = p.id_plano
              WHERE p.id_plano = (
@@ -32,8 +93,15 @@ class PlanoModel
              ORDER BY e.id_elemento ASC'
         );
         $stmt->execute(['id_supermercado' => $idSupermercado]);
+        $filas = $stmt->fetchAll();
+        foreach ($filas as &$fila) {
+            if (isset($fila['metadata']) && $fila['metadata'] !== null) {
+                $fila['metadata'] = json_decode((string) $fila['metadata'], true);
+            }
+        }
+        unset($fila);
 
-        return $stmt->fetchAll();
+        return $filas;
     }
 
     public function obtenerResumenPorSupermercado(int $idSupermercado): ?array
@@ -121,14 +189,15 @@ class PlanoModel
             $actualizar = $this->pdo->prepare(
                 'UPDATE elementos_plano
                  SET tipo = :tipo, etiqueta = :etiqueta, pos_x = :pos_x,
-                     pos_y = :pos_y, ancho = :ancho, alto = :alto, rotacion = :rotacion
+                     pos_y = :pos_y, ancho = :ancho, alto = :alto, rotacion = :rotacion,
+                     metadata = :metadata
                  WHERE id_elemento = :id_elemento AND id_plano = :id_plano'
             );
             $insertar = $this->pdo->prepare(
                 'INSERT INTO elementos_plano
-                    (id_plano, tipo, etiqueta, pos_x, pos_y, ancho, alto, rotacion)
+                    (id_plano, tipo, etiqueta, pos_x, pos_y, ancho, alto, rotacion, metadata)
                  VALUES
-                    (:id_plano, :tipo, :etiqueta, :pos_x, :pos_y, :ancho, :alto, :rotacion)'
+                    (:id_plano, :tipo, :etiqueta, :pos_x, :pos_y, :ancho, :alto, :rotacion, :metadata)'
             );
             $idsConservados = [];
 
@@ -146,6 +215,9 @@ class PlanoModel
                     'ancho' => $elemento['ancho'] ?? 100,
                     'alto' => $elemento['alto'] ?? 60,
                     'rotacion' => $elemento['rotacion'] ?? 0,
+                    'metadata' => isset($elemento['metadata'])
+                        ? json_encode($elemento['metadata'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+                        : null,
                 ];
 
                 if ($idElemento !== false && isset($idsExistentes[$idElemento])) {
@@ -198,7 +270,7 @@ class PlanoModel
             "SELECT s.id_supermercado, s.nombre AS nombre_supermercado,
                     s.codigo_qr, p.id_plano, p.nombre AS nombre_plano,
                     e.id_elemento, e.tipo, e.etiqueta, e.pos_x, e.pos_y,
-                    e.ancho, e.alto, e.rotacion
+                    e.ancho, e.alto, e.rotacion, e.metadata
              FROM supermercados s
              INNER JOIN planos p ON p.id_supermercado = s.id_supermercado
              LEFT JOIN elementos_plano e ON e.id_plano = p.id_plano
@@ -240,6 +312,9 @@ class PlanoModel
                     'ancho' => $fila['ancho'],
                     'alto' => $fila['alto'],
                     'rotacion' => $fila['rotacion'],
+                    'metadata' => $fila['metadata'] !== null
+                        ? json_decode((string) $fila['metadata'], true)
+                        : null,
                 ];
             }
         }

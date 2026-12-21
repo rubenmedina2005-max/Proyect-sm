@@ -16,8 +16,8 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../app/Models/PlanoModel.php';
+require_once __DIR__ . '/../app/Models/ProductoModel.php';
 require_once __DIR__ . '/../app/Support/PlanoPayload.php';
-// Añade aquí ProductoModel / SupermercadoModel cuando estén listos
 
 function responderJson(int $status, array $payload): never
 {
@@ -113,8 +113,9 @@ try {
             if ($qr === '') {
                 responderJson(400, ['ok' => false, 'mensaje' => 'Falta el parámetro qr']);
             }
-            // Aquí delegarías en ProductoModel::buscarPorQrYTexto($qr, $q)
-            responderJson(200, ['ok' => true, 'productos' => [], 'query' => $q]);
+            $productoModel = new ProductoModel($pdo);
+            $productos = $productoModel->buscarPorQrYTexto($qr, $q);
+            responderJson(200, ['ok' => true, 'productos' => $productos, 'query' => $q]);
 
         default:
             responderJson(404, ['ok' => false, 'mensaje' => 'Acción no reconocida']);

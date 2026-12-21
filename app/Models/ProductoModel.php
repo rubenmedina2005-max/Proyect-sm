@@ -39,7 +39,9 @@ class ProductoModel
                 FROM productos p
                 LEFT JOIN elementos_plano e
                     ON e.id_elemento = p.id_elemento
-                    AND e.id_supermercado = p.id_supermercado
+                LEFT JOIN planos ep
+                    ON ep.id_plano = e.id_plano
+                    AND ep.id_supermercado = p.id_supermercado
                 WHERE p.id_supermercado = :id_supermercado
                 ORDER BY p.nombre ASC';
 
@@ -100,7 +102,9 @@ class ProductoModel
                     ON s.id_supermercado = p.id_supermercado
                 LEFT JOIN elementos_plano e
                     ON e.id_elemento = p.id_elemento
-                    AND e.id_supermercado = p.id_supermercado
+                LEFT JOIN planos ep
+                    ON ep.id_plano = e.id_plano
+                    AND ep.id_supermercado = p.id_supermercado
                 WHERE s.codigo_qr = :codigo_qr';
 
         $params = [':codigo_qr' => $codigoQr];

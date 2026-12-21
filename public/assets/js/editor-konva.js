@@ -1,1126 +1,1146 @@
 /**
- * public/assets/js/editor-konva.js
- * Editor Konva con plantillas, inspector, historial y borrador local por tienda.
+ * Editor Konva 2D limpio de SuperMaps.
+ * Coordenadas base fijas: 1000 x 700 px.
  */
-document.addEventListener("DOMContentLoaded", () => {
-    const ANCHO_LIENZO = 1000;
-    const ALTO_LIENZO = 700;
-    const MAX_ELEMENTOS = 500;
-    const estilosTipo = {
-        estanteria: { color: "#3b82f6", nombre: "Estantería", ancho: 180, alto: 60 },
-        nevera: { color: "#0891b2", nombre: "Nevera", ancho: 180, alto: 60 },
-        caja: { color: "#d97706", nombre: "Caja", ancho: 90, alto: 60 },
-        entrada: { color: "#059669", nombre: "Entrada", ancho: 120, alto: 40 },
-        stand: { color: "#7c3aed", nombre: "Stand", ancho: 100, alto: 100 },
-        pasillo_info: { color: "#475569", nombre: "Pasillo", ancho: 220, alto: 32 }
+function iniciarEditorSuperMaps() {
+    const WIDTH = 1000;
+    const HEIGHT = 700;
+    const MAX_ELEMENTS = 500;
+    const CATEGORIES = ["Carnes", "Pescados", "Lácteos", "Fruta y verdura", "Bebidas", "Panadería", "Despensa", "Limpieza", "Otro"];
+    const COLORS = {
+        "Carnes": "#dc2626",
+        "Pescados": "#0891b2",
+        "Lácteos": "#2563eb",
+        "Fruta y verdura": "#16a34a",
+        "Bebidas": "#7c3aed",
+        "Panadería": "#d97706",
+        "Despensa": "#78716c",
+        "Limpieza": "#0e7490",
+        "Otro": "#64748b"
     };
-    const plantillas = {
-        pasillo: [
-            { tipo: "estanteria", etiqueta: "Pasillo 1", pos_x: 120, pos_y: 120 },
-            { tipo: "estanteria", etiqueta: "Pasillo 2", pos_x: 120, pos_y: 220 },
-            { tipo: "estanteria", etiqueta: "Pasillo 3", pos_x: 120, pos_y: 320 },
-            { tipo: "estanteria", etiqueta: "Pasillo 4", pos_x: 120, pos_y: 420 }
-        ],
-        pequeno: [
-            { tipo: "entrada", etiqueta: "Entrada", pos_x: 40, pos_y: 610 },
-            { tipo: "estanteria", etiqueta: "Pasillo 1", pos_x: 220, pos_y: 130 },
-            { tipo: "estanteria", etiqueta: "Pasillo 2", pos_x: 220, pos_y: 250 },
-            { tipo: "nevera", etiqueta: "Refrigerados", pos_x: 600, pos_y: 130 },
-            { tipo: "caja", etiqueta: "Caja", pos_x: 790, pos_y: 570 }
-        ],
-        autoservicio: [
-            { tipo: "entrada", etiqueta: "Entrada", pos_x: 40, pos_y: 610 },
-            { tipo: "estanteria", etiqueta: "Pasillo 1", pos_x: 160, pos_y: 110 },
-            { tipo: "estanteria", etiqueta: "Pasillo 2", pos_x: 160, pos_y: 230 },
-            { tipo: "estanteria", etiqueta: "Pasillo 3", pos_x: 160, pos_y: 350 },
-            { tipo: "nevera", etiqueta: "Refrigerados", pos_x: 570, pos_y: 110 },
-            { tipo: "caja", etiqueta: "Caja 1", pos_x: 710, pos_y: 530 },
-            { tipo: "caja", etiqueta: "Caja 2", pos_x: 810, pos_y: 530 },
-            { tipo: "caja", etiqueta: "Caja 3", pos_x: 710, pos_y: 610 }
-        ]
+    const TYPES = {
+        estanteria: { width: 320, height: 48, color: "#3b82f6", label: "Estantería" },
+        stand: { width: 120, height: 90, color: "#7c3aed", label: "Stand" },
+        caja: { width: 90, height: 50, color: "#d97706", label: "CAJA" },
+        entrada: { width: 110, height: 36, color: "#059669", label: "ENTRADA →" },
+        bano: { width: 48, height: 48, color: "#64748b", label: "Baño" }
     };
 
     const root = document.getElementById("editor-app");
     const container = document.getElementById("lienzo-konva");
-    const storeId = Number(root?.dataset.supermercadoId);
-    const keyPrefix = `supermaps:${Number.isInteger(storeId) && storeId > 0 ? storeId : 0}`;
-    const settingsKey = `${keyPrefix}:appearance`;
-    const draftKey = `${keyPrefix}:draft`;
-    const colorsKey = `${keyPrefix}:element-colors`;
-    const $ = (id) => document.getElementById(id);
-    const status = $("estado-cambios");
-    const toast = $("estado-toast");
+    if (!root) {
+        console.warn("[SuperMaps] Falta #editor-app; no se puede iniciar el editor.");
+        return;
+    }
+    if (!container) {
+        console.warn("[SuperMaps] Falta #lienzo-konva; no se puede crear el lienzo.");
+        return;
+    }
+
+    const storeId = Number(root.dataset.supermercadoId) || 0;
+    const draftKey = `supermaps:${storeId}:draft-v2`;
+    const appearanceKey = `supermaps:${storeId}:appearance-v2`;
+    const warnedMissingIds = new Set();
+    const $ = (id) => {
+        const element = document.getElementById(id);
+        if (!element && !warnedMissingIds.has(id)) {
+            warnedMissingIds.add(id);
+            console.warn(`[SuperMaps] Falta #${id} en editor_plano.php; se omite la función asociada.`);
+        }
+        return element;
+    };
+    const bind = (id, eventName, handler) => {
+        const element = $(id);
+        if (!element) return false;
+        element.addEventListener(eventName, handler);
+        return true;
+    };
+
+    const requiredIds = [
+        "estado-cambios", "btn-guardar-plano", "lienzo-konva", "inspector-vacio",
+        "inspector-contenido", "input-etiqueta", "select-tipo", "controles-estanteria",
+        "select-nevera", "select-tramos", "btn-aplicar-tramos", "lista-tramos",
+        "input-pos-x", "input-pos-y", "input-ancho", "input-alto", "input-rotacion",
+        "btn-exportar", "input-importar-json", "btn-deshacer", "btn-rehacer",
+        "btn-eliminar", "btn-duplicar", "btn-tema", "btn-modo-pan",
+        "btn-zoom-mas", "btn-zoom-menos", "btn-resetear-vista", "btn-restaurar-borrador"
+    ];
+    requiredIds.forEach((id) => $(id));
 
     if (typeof Konva === "undefined") {
-        status.textContent = "No se pudo cargar Konva.js.";
-        status.classList.add("is-pending");
+        console.warn("[SuperMaps] Konva.js no está disponible.");
+        if ($("estado-cambios")) $("estado-cambios").textContent = "No se pudo cargar Konva.js";
+        showToast("No se pudo cargar Konva.js.", "error");
         return;
     }
 
     const stage = new Konva.Stage({
         container,
-        width: ANCHO_LIENZO,
-        height: ALTO_LIENZO
+        width: container.clientWidth || WIDTH,
+        height: container.clientHeight || HEIGHT
     });
-    const gridLayer = new Konva.Layer({ listening: false });
-    const elementLayer = new Konva.Layer();
-    const guideLayer = new Konva.Layer({ listening: false });
-    const gridGroup = new Konva.Group({ listening: false });
-    const guideGroup = new Konva.Group({ listening: false });
+    let baseScaleX = stage.width() / WIDTH;
+    let baseScaleY = stage.height() / HEIGHT;
+    const layer = new Konva.Layer();
+    const gridWorld = new Konva.Group({ name: "editor-grid", listening: false });
+    for (let x = 0; x <= WIDTH; x += 20) {
+        const major = x % 100 === 0;
+        gridWorld.add(new Konva.Line({
+            points: [x, 0, x, HEIGHT],
+            stroke: major ? "#cbd5e1" : "#e8edf4",
+            strokeWidth: major ? 1.2 : 1,
+            listening: false
+        }));
+    }
+    for (let y = 0; y <= HEIGHT; y += 20) {
+        const major = y % 100 === 0;
+        gridWorld.add(new Konva.Line({
+            points: [0, y, WIDTH, y],
+            stroke: major ? "#cbd5e1" : "#e8edf4",
+            strokeWidth: major ? 1.2 : 1,
+            listening: false
+        }));
+    }
+    layer.add(gridWorld);
     const world = new Konva.Group();
+    layer.add(world);
+
     const transformer = new Konva.Transformer({
+        nodes: [],
+        enabledAnchors: [
+            "top-left", "top-right", "bottom-left", "bottom-right",
+            "middle-left", "middle-right", "top-center", "bottom-center"
+        ],
         rotateEnabled: true,
+        ignoreStroke: true,
+        keepRatio: false,
+        flipEnabled: false,
         rotationSnaps: [0, 90, 180, 270],
         rotationSnapTolerance: 6,
-        enabledAnchors: ["top-left", "top-right", "bottom-left", "bottom-right"],
         borderStroke: "#2563eb",
+        borderStrokeWidth: 2,
         anchorStroke: "#2563eb",
+        anchorStrokeWidth: 2,
         anchorFill: "#ffffff",
-        anchorSize: 9,
+        anchorSize: 14,
+        rotateAnchorOffset: 48,
         padding: 2
     });
-    gridLayer.add(gridGroup);
-    elementLayer.add(world, transformer);
-    guideLayer.add(guideGroup);
-    stage.add(gridLayer, elementLayer, guideLayer);
-
-    const inspector = {
-        empty: $("inspector-vacio"),
-        content: $("inspector-contenido"),
-        label: $("input-etiqueta"),
-        type: $("select-tipo"),
-        color: $("input-color-elemento"),
-        x: $("input-pos-x"),
-        y: $("input-pos-y"),
-        width: $("input-ancho"),
-        height: $("input-alto"),
-        rotation: $("input-rotacion"),
-        rotationSlider: $("slider-rotacion")
-    };
+    transformer.boundBoxFunc((oldBox, newBox) => {
+        if (newBox.width < 32 * baseScaleX * zoom ||
+            newBox.height < 32 * baseScaleY * zoom) return oldBox;
+        return newBox;
+    });
+    layer.add(transformer);
+    stage.add(layer);
 
     let selected = [];
-    let gridSize = 20;
-    let gridVisible = true;
-    let snapToElements = true;
-    let aisleStyle = "solid";
-    let borderWidth = 2;
+    let history = [];
+    let historyIndex = -1;
+    let savedSnapshot = { elementos: [] };
+    let draftTimer = null;
+    let historyTimer = null;
+    let toastTimer = null;
     let zoom = 1;
     let pan = { x: 0, y: 0 };
     let panMode = false;
-    let spaceDown = false;
     let panGesture = null;
-    let history = [];
-    let historyIndex = -1;
-    let savedSnapshot = { elementos: [], colores: [] };
-    let saveTimer = null;
-    let historyTimer = null;
-    let toastTimer = null;
-    let localDraft = null;
-    let elementColors = loadElementColors();
-    let appearance = loadAppearance();
+    let appearance = readJSON(appearanceKey, {});
 
-    function loadAppearance() {
+    function readJSON(key, fallback) {
         try {
-            const value = JSON.parse(localStorage.getItem(settingsKey) || "{}");
-            return value && typeof value === "object" ? value : {};
+            const value = JSON.parse(localStorage.getItem(key) || "null");
+            return value && typeof value === "object" ? value : fallback;
         } catch {
-            return {};
+            return fallback;
         }
     }
 
-    function loadElementColors() {
-        try {
-            const value = JSON.parse(localStorage.getItem(colorsKey) || "{}");
-            return value && typeof value === "object" ? value : {};
-        } catch {
-            return {};
+    function safeInt(value, fallback, min, max) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return fallback;
+        return Math.max(min, Math.min(max, Math.round(number)));
+    }
+
+    function normalizeRotation(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return 0;
+        return ((Math.round(number) % 360) + 360) % 360;
+    }
+
+    function makeSectionId(index) {
+        return `tramo-${Date.now().toString(36)}-${index}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function normalizeMetadata(tipo, metadata) {
+        if (tipo === "stand") {
+            return { version: 1, subtipo: "stand" };
         }
-    }
-
-    function guardarApariencia() {
-        try {
-            localStorage.setItem(settingsKey, JSON.stringify(appearance));
-        } catch {
-            mostrarToast("No se pudieron guardar las preferencias de marca en este dispositivo.", "error");
+        if (tipo !== "estanteria") {
+            return { version: 1, subtipo: tipo };
         }
-    }
-
-    function aplicarApariencia() {
-        const color = /^#[0-9a-f]{6}$/i.test(appearance.colorMarca || "")
-            ? appearance.colorMarca
-            : "#2563eb";
-        document.documentElement.style.setProperty("--color-brand", color);
-        document.documentElement.style.setProperty("--color-brand-hover", color);
-        document.documentElement.dataset.theme = appearance.theme === "dark" ? "dark" : "light";
-        $("btn-tema").textContent = appearance.theme === "dark" ? "Tema claro" : "Tema oscuro";
-        $("input-color-marca").value = color;
-        $("selector-estilo-pasillos").value = appearance.aisleStyle === "dotted" ? "dotted" : "solid";
-        $("input-grosor-borde").value = String(Math.max(1, Math.min(5, Number(appearance.borderWidth) || 2)));
-        $("valor-grosor-borde").value = `${$("input-grosor-borde").value} px`;
-        $("selector-cuadricula").value = ["0", "10", "20", "40"].includes(String(appearance.gridSize))
-            ? String(appearance.gridSize)
-            : "20";
-        $("check-cuadricula").checked = appearance.gridVisible !== false;
-        $("check-guias").checked = appearance.snapToElements !== false;
-        gridSize = Number($("selector-cuadricula").value);
-        gridVisible = $("check-cuadricula").checked;
-        snapToElements = $("check-guias").checked;
-        aisleStyle = $("selector-estilo-pasillos").value;
-        borderWidth = Number($("input-grosor-borde").value);
-        dibujarCuadricula();
-    }
-
-    function mostrarToast(mensaje, tipo = "info") {
-        toast.textContent = mensaje;
-        toast.dataset.kind = tipo;
-        toast.hidden = false;
-        window.clearTimeout(toastTimer);
-        toastTimer = window.setTimeout(() => {
-            toast.hidden = true;
-        }, 4200);
-    }
-
-    function valorSeguro(valor, defecto, minimo, maximo) {
-        const numero = Number(valor);
-        if (!Number.isFinite(numero)) return defecto;
-        return Math.max(minimo, Math.min(maximo, Math.round(numero)));
-    }
-
-    function normalizarElemento(datos) {
-        if (!datos || typeof datos !== "object" || Array.isArray(datos)) {
-            throw new Error("Cada elemento importado debe ser un objeto.");
+        if (typeof metadata === "string") {
+            try { metadata = JSON.parse(metadata); } catch { metadata = {}; }
         }
-        const tipo = Object.hasOwn(estilosTipo, datos.tipo) ? datos.tipo : "estanteria";
-        const estilo = estilosTipo[tipo];
-        const id = Number(datos.id_elemento);
-        const etiqueta = typeof datos.etiqueta === "string" ? datos.etiqueta.trim().slice(0, 80) : estilo.nombre;
+        if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) metadata = {};
+
+        const nevera = ["ninguno", "lado_a", "lado_b", "ambos"].includes(metadata.nevera)
+            ? metadata.nevera
+            : ["ninguno", "lado_a", "lado_b", "ambos"].includes(metadata.nevera_lado)
+                ? metadata.nevera_lado
+                : "ninguno";
+        let sections = Array.isArray(metadata.secciones) ? metadata.secciones.slice(0, 6) : [];
+        if (sections.length === 0) {
+            sections = [{
+                id: "tramo-1",
+                etiqueta: "General",
+                categoria: "Otro",
+                color: COLORS.Otro
+            }];
+        }
+        sections = sections.map((section, index) => ({
+            id: typeof section?.id === "string" && section.id ? section.id.slice(0, 40) : makeSectionId(index),
+            etiqueta: typeof section?.etiqueta === "string" && section.etiqueta.trim()
+                ? section.etiqueta.trim().slice(0, 80)
+                : `Tramo ${index + 1}`,
+            categoria: typeof section?.categoria === "string" && CATEGORIES.includes(section.categoria)
+                ? section.categoria
+                : "Otro",
+            color: /^#[0-9a-f]{6}$/i.test(section?.color || "")
+                ? section.color
+                : (COLORS[section?.categoria] || COLORS.Otro)
+        }));
+
+        return {
+            version: 1,
+            subtipo: "estanteria",
+            nevera,
+            secciones: sections
+        };
+    }
+
+    function normalizeElement(data) {
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+            throw new Error("Cada elemento debe ser un objeto.");
+        }
+        let tipo = data.tipo;
+        if (tipo === "nevera" || tipo === "pasillo" || tipo === "pasillo_info") {
+            console.warn(`[SuperMaps] Elemento heredado '${tipo}' migrado a estantería.`);
+            tipo = "estanteria";
+        }
+        if (!Object.hasOwn(TYPES, tipo)) tipo = "estanteria";
+        if (tipo === "stand" && data.metadata?.subtipo !== "stand") {
+            console.warn("[SuperMaps] Tipo stand convertido a stand con estilo propio.");
+        }
+        const style = TYPES[tipo];
+        const id = Number(data.id_elemento);
         return {
             id_elemento: Number.isInteger(id) && id > 0 ? id : null,
             tipo,
-            etiqueta: etiqueta || estilo.nombre,
-            pos_x: valorSeguro(datos.pos_x, 100, 0, ANCHO_LIENZO),
-            pos_y: valorSeguro(datos.pos_y, 100, 0, ALTO_LIENZO),
-            ancho: valorSeguro(datos.ancho, estilo.ancho, 20, ANCHO_LIENZO),
-            alto: valorSeguro(datos.alto, estilo.alto, 20, ALTO_LIENZO),
-            rotacion: ((valorSeguro(datos.rotacion, 0, -3600, 3600) % 360) + 360) % 360
+            etiqueta: typeof data.etiqueta === "string" && data.etiqueta.trim()
+                ? data.etiqueta.trim().slice(0, 80)
+                : style.label,
+            pos_x: safeInt(data.pos_x, 100, 0, WIDTH),
+            pos_y: safeInt(data.pos_y, 100, 0, HEIGHT),
+            ancho: safeInt(data.ancho, style.width, 32, WIDTH),
+            alto: safeInt(data.alto, style.height, 32, HEIGHT),
+            rotacion: normalizeRotation(data.rotacion),
+            metadata: normalizeMetadata(tipo, data.metadata)
         };
     }
 
-    function snapshotActual() {
-        const grupos = world.find("Group");
-        return {
-            elementos: exportarPlanoJSON(),
-            colores: grupos.map((grupo) => grupo.getAttr("color") || estilosTipo[grupo.getAttr("tipo")].color)
-        };
+    function showToast(message, kind = "info") {
+        const toast = $("estado-toast");
+        if (!toast) return;
+        toast.textContent = message;
+        toast.dataset.kind = kind;
+        toast.hidden = false;
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => { toast.hidden = true; }, 4200);
     }
 
-    function serializar(snapshot) {
-        return JSON.stringify(snapshot);
+    function syncView() {
+        world.scale({ x: zoom * baseScaleX, y: zoom * baseScaleY });
+        world.position({ x: pan.x * baseScaleX, y: pan.y * baseScaleY });
+        gridWorld.scale({ x: zoom * baseScaleX, y: zoom * baseScaleY });
+        gridWorld.position({ x: pan.x * baseScaleX, y: pan.y * baseScaleY });
+        if ($("texto-zoom")) $("texto-zoom").textContent = `${Math.round(zoom * 100)}%`;
+        layer.batchDraw();
     }
 
-    function actualizarIndicadores() {
-        const pendientes = serializar(snapshotActual()) !== serializar(savedSnapshot);
-        status.textContent = pendientes ? "Cambios pendientes" : "Todo guardado";
-        status.classList.toggle("is-pending", pendientes);
-        status.classList.toggle("is-saved", !pendientes);
-        $("btn-deshacer").disabled = historyIndex <= 0;
-        $("btn-rehacer").disabled = historyIndex < 0 || historyIndex >= history.length - 1;
+    function resizeStage() {
+        const width = Math.max(1, container.clientWidth);
+        const height = Math.max(1, container.clientHeight);
+        stage.size({ width, height });
+        baseScaleX = width / WIDTH;
+        baseScaleY = height / HEIGHT;
+        limitPan();
+        syncView();
+        transformer.forceUpdate();
     }
 
-    function guardarBorradorLocal() {
-        const snapshot = snapshotActual();
-        if (serializar(snapshot) === serializar(savedSnapshot)) {
-            try {
-                localStorage.removeItem(draftKey);
-            } catch {
-                mostrarToast("No se pudo borrar un borrador local ya sincronizado.", "error");
-            }
-            $("btn-restaurar-borrador").hidden = true;
-            $("texto-borrador").textContent = "No hay cambios locales pendientes.";
-            return;
-        }
-        const borrador = {
-            version: 1,
-            actualizado: new Date().toISOString(),
-            snapshot
-        };
-        try {
-            localStorage.setItem(draftKey, JSON.stringify(borrador));
-            $("texto-borrador").textContent = `Borrador local actualizado ${new Date(borrador.actualizado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}.`;
-            $("btn-restaurar-borrador").hidden = false;
-        } catch {
-            mostrarToast("No se pudo guardar el borrador local. Exporta el JSON para conservar los cambios.", "error");
-        }
-    }
-
-    function programarBorrador() {
-        window.clearTimeout(saveTimer);
-        saveTimer = window.setTimeout(guardarBorradorLocal, 350);
-    }
-
-    function recordarCambio(inmediato = false) {
-        const snapshot = snapshotActual();
-        if (historyIndex >= 0 && serializar(history[historyIndex]) === serializar(snapshot)) {
-            actualizarIndicadores();
-            return;
-        }
-        const registrar = () => {
-            history = history.slice(0, historyIndex + 1);
-            history.push(snapshot);
-            if (history.length > 60) history.shift();
-            historyIndex = history.length - 1;
-            actualizarIndicadores();
-            programarBorrador();
-        };
-        if (inmediato) {
-            window.clearTimeout(historyTimer);
-            registrar();
-        } else {
-            window.clearTimeout(historyTimer);
-            historyTimer = window.setTimeout(registrar, 220);
-        }
-    }
-
-    function sincronizarVista() {
-        world.scale({ x: zoom, y: zoom });
-        world.position(pan);
-        gridGroup.scale({ x: zoom, y: zoom });
-        gridGroup.position(pan);
-        guideGroup.scale({ x: zoom, y: zoom });
-        guideGroup.position(pan);
-        $("texto-zoom").textContent = `${Math.round(zoom * 100)} %`;
-        elementLayer.batchDraw();
-        gridLayer.batchDraw();
-        guideLayer.batchDraw();
-    }
-
-    function limitarPan() {
-        const minX = Math.min(0, ANCHO_LIENZO - ANCHO_LIENZO * zoom);
-        const maxX = Math.max(0, ANCHO_LIENZO - ANCHO_LIENZO * zoom);
-        const minY = Math.min(0, ALTO_LIENZO - ALTO_LIENZO * zoom);
-        const maxY = Math.max(0, ALTO_LIENZO - ALTO_LIENZO * zoom);
+    function limitPan() {
+        const minX = Math.min(0, WIDTH - WIDTH * zoom);
+        const maxX = Math.max(0, WIDTH - WIDTH * zoom);
+        const minY = Math.min(0, HEIGHT - HEIGHT * zoom);
+        const maxY = Math.max(0, HEIGHT - HEIGHT * zoom);
         pan.x = Math.max(minX, Math.min(maxX, pan.x));
         pan.y = Math.max(minY, Math.min(maxY, pan.y));
     }
 
-    function dibujarCuadricula() {
-        gridGroup.destroyChildren();
-        const temaOscuro = document.documentElement.dataset.theme === "dark";
-        const trazo = temaOscuro ? "#364155" : "#e4e9f1";
-        gridGroup.add(new Konva.Rect({
-            x: 0,
-            y: 0,
-            width: ANCHO_LIENZO,
-            height: ALTO_LIENZO,
-            fill: temaOscuro ? "#171d2b" : "#ffffff",
-            stroke: trazo,
-            strokeWidth: 1 / zoom,
-            listening: false
-        }));
-        if (gridVisible && gridSize > 0) {
-            for (let x = gridSize; x < ANCHO_LIENZO; x += gridSize) {
-                gridGroup.add(new Konva.Line({
-                    points: [x, 0, x, ALTO_LIENZO],
-                    stroke: trazo,
-                    strokeWidth: 0.7 / zoom,
-                    dash: aisleStyle === "dotted" ? [2 / zoom, 5 / zoom] : [],
-                    listening: false
-                }));
-            }
-            for (let y = gridSize; y < ALTO_LIENZO; y += gridSize) {
-                gridGroup.add(new Konva.Line({
-                    points: [0, y, ANCHO_LIENZO, y],
-                    stroke: trazo,
-                    strokeWidth: 0.7 / zoom,
-                    dash: aisleStyle === "dotted" ? [2 / zoom, 5 / zoom] : [],
-                    listening: false
-                }));
-            }
-        }
-        gridLayer.batchDraw();
+    function applyZoom(nextZoom) {
+        zoom = Math.max(.5, Math.min(2.5, nextZoom));
+        limitPan();
+        syncView();
     }
 
-    function colorDeElemento(datos) {
-        const id = datos.id_elemento;
-        const color = id !== null && id !== undefined ? elementColors[String(id)] : null;
-        if (/^#[0-9a-f]{6}$/i.test(color || "")) {
-            return color;
-        }
-        return estilosTipo[datos.tipo].color;
+    function getMetadata(group) {
+        return normalizeMetadata(group.getAttr("tipo"), group.getAttr("metadata"));
     }
 
-    function crearElemento(datos, colorPersonalizado = undefined) {
-        const normalizado = normalizarElemento(datos);
-        const estilo = estilosTipo[normalizado.tipo];
-        const ancho = normalizado.ancho;
-        const alto = normalizado.alto;
-        const color = /^#[0-9a-f]{6}$/i.test(colorPersonalizado || "")
-            ? colorPersonalizado
-            : colorPersonalizado === undefined
-                ? colorDeElemento(normalizado)
-                : estilo.color;
-        const grupo = new Konva.Group({
-            x: normalizado.pos_x,
-            y: normalizado.pos_y,
-            rotation: normalizado.rotacion,
-            draggable: !panMode && !spaceDown
-        });
-        grupo.setAttr("id_elemento", normalizado.id_elemento);
-        grupo.setAttr("tipo", normalizado.tipo);
-        grupo.setAttr("etiqueta", normalizado.etiqueta);
-        grupo.setAttr("color", color);
+    function clearInternalParts(group) {
+        group.find(".base-interior").forEach((node) => node.destroy());
+        group.find(".fridge-side").forEach((node) => node.destroy());
+    }
 
-        const rect = new Konva.Rect({
-            width: ancho,
-            height: alto,
-            fill: color,
-            stroke: "#172033",
-            strokeWidth: borderWidth,
-            cornerRadius: normalizado.tipo === "pasillo_info" ? 14 : 6,
-            opacity: 0.92
+    function redrawInternal(group) {
+        clearInternalParts(group);
+        const rect = group.findOne(".element-bg");
+        if (!rect) return;
+        const tipo = group.getAttr("tipo");
+        const width = rect.width();
+        const height = rect.height();
+
+        if (tipo === "estanteria") {
+            const metadata = getMetadata(group);
+            const fridgeWidth = Math.min(14, Math.max(8, Math.round(height * .24)));
+
+            if (metadata.nevera === "lado_a" || metadata.nevera === "ambos") {
+                group.add(new Konva.Rect({
+                    name: "fridge-side",
+                    x: 0, y: 0, width: fridgeWidth, height,
+                    fill: "#67e8f9", stroke: "#0891b2", strokeWidth: 1,
+                    opacity: .95, listening: false
+                }));
+            }
+            if (metadata.nevera === "lado_b" || metadata.nevera === "ambos") {
+                group.add(new Konva.Rect({
+                    name: "fridge-side",
+                    x: width - fridgeWidth, y: 0, width: fridgeWidth, height,
+                    fill: "#67e8f9", stroke: "#0891b2", strokeWidth: 1,
+                    opacity: .95, listening: false
+                }));
+            }
+
+            const sections = metadata.secciones;
+            sections.forEach((section, index) => {
+                const sectionWidth = width / sections.length;
+                const x = index * sectionWidth;
+                if (index > 0) {
+                    group.add(new Konva.Line({
+                        name: "base-interior",
+                        points: [x, 0, x, height],
+                        stroke: "#172033",
+                        strokeWidth: 1,
+                        listening: false
+                    }));
+                }
+                group.add(new Konva.Rect({
+                    name: "base-interior",
+                    x: x + 1, y: 1,
+                    width: Math.max(1, sectionWidth - 2),
+                    height: height - 2,
+                    fill: section.color,
+                    opacity: .22,
+                    listening: false
+                }));
+                group.add(new Konva.Text({
+                    name: "base-interior",
+                    x: x + 2, y: 0,
+                    width: sectionWidth - 4, height,
+                    text: section.etiqueta,
+                    align: "center",
+                    verticalAlign: "middle",
+                    fill: "#172033",
+                    fontSize: 9,
+                    fontStyle: "bold",
+                    listening: false
+                }));
+            });
+        }
+
+        if (tipo === "stand") {
+            group.add(new Konva.Rect({
+                name: "base-interior",
+                x: 8, y: 7, width: Math.max(16, width - 16), height: 18,
+                fill: "#ede9fe",
+                cornerRadius: 9,
+                listening: false
+            }));
+            group.add(new Konva.Text({
+                name: "base-interior",
+                x: 8, y: 7, width: Math.max(16, width - 16), height: 18,
+                text: "STAND",
+                align: "center",
+                verticalAlign: "middle",
+                fill: "#6d28d9",
+                fontSize: 10,
+                fontStyle: "bold",
+                listening: false
+            }));
+        }
+
+        if (tipo === "caja") {
+            const text = group.findOne(".element-label");
+            if (text) text.text("CAJA");
+        }
+        if (tipo === "entrada") {
+            const text = group.findOne(".element-label");
+            if (text) text.text("ENTRADA →");
+        }
+        layer.batchDraw();
+    }
+
+    function limitGroup(group) {
+        let box = group.getClientRect({ relativeTo: world });
+        let dx = 0;
+        let dy = 0;
+        if (box.x < 0) dx = -box.x;
+        else if (box.x + box.width > WIDTH) dx = WIDTH - box.x - box.width;
+        if (box.y < 0) dy = -box.y;
+        else if (box.y + box.height > HEIGHT) dy = HEIGHT - box.y - box.height;
+        if (dx || dy) group.position({ x: group.x() + dx, y: group.y() + dy });
+    }
+
+    function createElement(data) {
+        const element = normalizeElement(data);
+        const style = TYPES[element.tipo];
+        const group = new Konva.Group({
+            name: "elemento-plano",
+            x: element.pos_x,
+            y: element.pos_y,
+            rotation: element.rotacion,
+            draggable: true
         });
-        const texto = new Konva.Text({
-            text: normalizado.etiqueta,
-            width: ancho,
-            height: alto,
+        group.setAttrs({
+            id_elemento: element.id_elemento,
+            tipo: element.tipo,
+            etiqueta: element.etiqueta,
+            metadata: element.metadata
+        });
+
+        const background = new Konva.Rect({
+            name: "element-bg",
+            width: element.ancho,
+            height: element.alto,
+            fill: element.tipo === "stand"
+                ? "#ede9fe"
+                : element.tipo === "bano"
+                    ? "#e2e8f0"
+                    : style.color,
+            stroke: element.tipo === "stand" ? "#7c3aed" : "#172033",
+            strokeWidth: element.tipo === "stand" ? 3 : 2,
+            cornerRadius: element.tipo === "entrada" ? 18 : element.tipo === "bano" ? 6 : 8,
+            opacity: element.tipo === "bano" ? .92 : .96
+        });
+        const label = new Konva.Text({
+            name: "element-label",
+            width: element.ancho,
+            height: element.alto,
+            text: element.tipo === "caja"
+                ? "CAJA"
+                : element.tipo === "entrada"
+                    ? "ENTRADA →"
+                    : element.tipo === "estanteria"
+                        ? ""
+                        : element.tipo === "stand"
+                            ? "STAND"
+                            : element.etiqueta,
             align: "center",
             verticalAlign: "middle",
-            fill: "#ffffff",
-            fontSize: Math.min(14, Math.max(10, Math.round(alto / 4))),
+            fill: element.tipo === "estanteria" ? "#172033" : "#ffffff",
+            fontSize: element.tipo === "bano" ? 10 : 12,
             fontStyle: "bold",
-            padding: 6,
+            padding: 4,
             listening: false
         });
-        grupo.add(rect, texto);
-        grupo.on("click tap", (evento) => {
-            evento.cancelBubble = true;
-            seleccionarGrupo(grupo, Boolean(evento.evt?.shiftKey));
+
+        group.add(background, label);
+        redrawInternal(group);
+
+        group.on("click tap", (event) => {
+            event.cancelBubble = true;
+            selectGroup(group, Boolean(event.evt?.shiftKey));
         });
-        grupo.on("dragmove", () => {
-            ajustarDuranteArrastre(grupo);
-            actualizarInspector();
+
+        group.on("dragmove", () => {
+            limitGroup(group);
+            updateInspector();
+            layer.batchDraw();
         });
-        grupo.on("dragend", () => {
-            limpiarGuias();
-            limitarElemento(grupo);
-            actualizarInspector();
-            recordarCambio(true);
+        group.on("dragend", (event) => {
+            if (!event.evt.altKey) {
+                const snap = 20;
+                group.position({
+                    x: Math.round(group.x() / snap) * snap,
+                    y: Math.round(group.y() / snap) * snap
+                });
+            }
+            limitGroup(group);
+            updateInspector();
+            rememberHistory(true);
         });
-        world.add(grupo);
-        limitarElemento(grupo);
-        transformer.moveToTop();
-        elementLayer.batchDraw();
-        return grupo;
+
+        world.add(group);
+        limitGroup(group);
+        return group;
     }
 
-    function limitarElemento(grupo) {
-        let rect = grupo.getClientRect({ relativeTo: world });
-        if (rect.width > ANCHO_LIENZO || rect.height > ALTO_LIENZO) {
-            const factor = Math.min(ANCHO_LIENZO / rect.width, ALTO_LIENZO / rect.height);
-            const forma = grupo.findOne("Rect");
-            const texto = grupo.findOne("Text");
-            forma.size({
-                width: Math.max(20, Math.floor(forma.width() * factor)),
-                height: Math.max(20, Math.floor(forma.height() * factor))
-            });
-            texto.size({ width: forma.width(), height: forma.height() });
-            rect = grupo.getClientRect({ relativeTo: world });
-        }
-        let deltaX = 0;
-        let deltaY = 0;
-        if (rect.x < 0) deltaX = -rect.x;
-        else if (rect.x + rect.width > ANCHO_LIENZO) deltaX = ANCHO_LIENZO - rect.x - rect.width;
-        if (rect.y < 0) deltaY = -rect.y;
-        else if (rect.y + rect.height > ALTO_LIENZO) deltaY = ALTO_LIENZO - rect.y - rect.height;
-        if (deltaX || deltaY) grupo.position({ x: grupo.x() + deltaX, y: grupo.y() + deltaY });
-    }
-
-    function ajustarCuadricula(valor) {
-        return gridSize > 0 ? Math.round(valor / gridSize) * gridSize : valor;
-    }
-
-    function limpiarGuias() {
-        guideGroup.destroyChildren();
-        guideLayer.batchDraw();
-    }
-
-    function mostrarGuias(x, y) {
-        guideGroup.destroyChildren();
-        const color = getComputedStyle(document.documentElement).getPropertyValue("--color-brand").trim() || "#2563eb";
-        if (x !== null) {
-            guideGroup.add(new Konva.Line({
-                points: [x, 0, x, ALTO_LIENZO],
-                stroke: color,
-                strokeWidth: 1 / zoom,
-                dash: [5 / zoom, 5 / zoom],
-                listening: false
-            }));
-        }
-        if (y !== null) {
-            guideGroup.add(new Konva.Line({
-                points: [0, y, ANCHO_LIENZO, y],
-                stroke: color,
-                strokeWidth: 1 / zoom,
-                dash: [5 / zoom, 5 / zoom],
-                listening: false
-            }));
-        }
-        guideLayer.batchDraw();
-    }
-
-    function ajustarDuranteArrastre(grupo) {
-        let xAlinear = null;
-        let yAlinear = null;
-        const limite = 8 / zoom;
-        grupo.position({ x: ajustarCuadricula(grupo.x()), y: ajustarCuadricula(grupo.y()) });
-
-        if (snapToElements) {
-            const propio = grupo.getClientRect({ relativeTo: world });
-            const puntosX = [propio.x, propio.x + propio.width / 2, propio.x + propio.width];
-            const puntosY = [propio.y, propio.y + propio.height / 2, propio.y + propio.height];
-            let mejorX = limite + 1;
-            let mejorY = limite + 1;
-            let correccionX = 0;
-            let correccionY = 0;
-
-            world.find("Group").forEach((otro) => {
-                if (otro === grupo) return;
-                const rect = otro.getClientRect({ relativeTo: world });
-                const otrosX = [rect.x, rect.x + rect.width / 2, rect.x + rect.width];
-                const otrosY = [rect.y, rect.y + rect.height / 2, rect.y + rect.height];
-                for (const propioX of puntosX) {
-                    for (const otroX of otrosX) {
-                        const distancia = otroX - propioX;
-                        if (Math.abs(distancia) < mejorX) {
-                            mejorX = Math.abs(distancia);
-                            xAlinear = otroX;
-                            correccionX = distancia;
-                        }
-                    }
-                }
-                for (const propioY of puntosY) {
-                    for (const otroY of otrosY) {
-                        const distancia = otroY - propioY;
-                        if (Math.abs(distancia) < mejorY) {
-                            mejorY = Math.abs(distancia);
-                            yAlinear = otroY;
-                            correccionY = distancia;
-                        }
-                    }
-                }
-            });
-            grupo.position({ x: grupo.x() + correccionX, y: grupo.y() + correccionY });
-        }
-
-        limitarElemento(grupo);
-        mostrarGuias(xAlinear !== null && snapToElements ? xAlinear : null, yAlinear !== null && snapToElements ? yAlinear : null);
-        elementLayer.batchDraw();
-    }
-
-    function seleccionarGrupo(grupo, agregar = false) {
-        if (!grupo) {
+    function selectGroup(group, additive = false) {
+        if (!group) {
             selected = [];
-        } else if (agregar) {
-            selected = selected.includes(grupo)
-                ? selected.filter((item) => item !== grupo)
-                : [...selected, grupo];
+        } else if (additive) {
+            selected = selected.includes(group)
+                ? selected.filter((item) => item !== group)
+                : [...selected, group];
         } else {
-            selected = [grupo];
+            selected = [group];
         }
+
         transformer.nodes(selected);
-        const unico = selected.length === 1;
-        inspector.empty.hidden = selected.length > 0;
-        $("inspector-multiple").hidden = selected.length < 2;
-        inspector.content.hidden = !unico;
-        if (selected.length > 1) {
-            $("texto-seleccion-multiple").textContent = `${selected.length} elementos seleccionados. Puedes moverlos juntos o eliminarlos.`;
+        selected.forEach((item) => item.moveToTop());
+        transformer.moveToTop();
+
+        const unique = selected.length === 1;
+        if ($("inspector-vacio")) $("inspector-vacio").hidden = selected.length > 0;
+        if ($("inspector-contenido")) $("inspector-contenido").hidden = !unique;
+        if ($("estado-seleccion")) {
+            $("estado-seleccion").textContent = selected.length === 0
+                ? "Sin selección"
+                : selected.length === 1
+                    ? selected[0].getAttr("etiqueta")
+                    : `${selected.length} elementos seleccionados`;
         }
-        $("estado-seleccion").textContent = selected.length === 0
-            ? "Sin selección"
-            : selected.length === 1
-                ? selected[0].getAttr("etiqueta")
-                : `${selected.length} elementos seleccionados`;
-        if (unico) actualizarInspector();
-        elementLayer.batchDraw();
+        if (unique) updateInspector();
+        layer.batchDraw();
     }
 
-    function actualizarInspector() {
+    function updateInspector() {
         if (selected.length !== 1) return;
-        const grupo = selected[0];
-        const rect = grupo.findOne("Rect");
-        inspector.label.value = grupo.getAttr("etiqueta");
-        inspector.type.value = grupo.getAttr("tipo");
-        inspector.color.value = grupo.getAttr("color");
-        inspector.x.value = Math.round(grupo.x());
-        inspector.y.value = Math.round(grupo.y());
-        inspector.width.value = Math.round(rect.width());
-        inspector.height.value = Math.round(rect.height());
-        inspector.rotation.value = ((Math.round(grupo.rotation()) % 360) + 360) % 360;
-        inspector.rotationSlider.value = inspector.rotation.value;
+        const group = selected[0];
+        const rect = group.findOne(".element-bg");
+        const tipo = group.getAttr("tipo");
+        if ($("input-etiqueta")) $("input-etiqueta").value = group.getAttr("etiqueta");
+        if ($("select-tipo")) $("select-tipo").value = tipo;
+        if ($("input-pos-x")) $("input-pos-x").value = Math.round(group.x());
+        if ($("input-pos-y")) $("input-pos-y").value = Math.round(group.y());
+        if ($("input-ancho")) $("input-ancho").value = Math.round(rect.width());
+        if ($("input-alto")) $("input-alto").value = Math.round(rect.height());
+        const rotation = normalizeRotation(group.rotation());
+        if ($("input-rotacion")) $("input-rotacion").value = rotation;
+
+        const shelf = tipo === "estanteria";
+        if ($("controles-estanteria")) $("controles-estanteria").hidden = !shelf;
+        if (shelf) {
+            const metadata = getMetadata(group);
+            if ($("select-nevera")) $("select-nevera").value = metadata.nevera;
+            if ($("select-tramos")) $("select-tramos").value = String(metadata.secciones.length);
+            renderSections(metadata.secciones);
+        }
     }
 
-    function setTipo(grupo, tipo) {
-        if (!Object.hasOwn(estilosTipo, tipo)) return;
-        const estilo = estilosTipo[tipo];
-        const rect = grupo.findOne("Rect");
-        const texto = grupo.findOne("Text");
-        grupo.setAttr("tipo", tipo);
-        grupo.setAttr("color", estilo.color);
-        grupo.setAttr("etiqueta", grupo.getAttr("etiqueta") || estilo.nombre);
-        rect.fill(estilo.color);
-        rect.cornerRadius(tipo === "pasillo_info" ? 14 : 6);
-        texto.text(grupo.getAttr("etiqueta"));
-        actualizarInspector();
-        elementLayer.batchDraw();
-    }
+    function renderSections(sections) {
+        const list = $("lista-tramos");
+        if (!list) return;
+        list.replaceChildren();
+        sections.forEach((section, index) => {
+            const row = document.createElement("div");
+            row.className = "section-row";
 
-    function aplicarGeometria(grupo) {
-        const rect = grupo.findOne("Rect");
-        const texto = grupo.findOne("Text");
-        const width = valorSeguro(inspector.width.value, rect.width(), 20, ANCHO_LIENZO);
-        const height = valorSeguro(inspector.height.value, rect.height(), 20, ALTO_LIENZO);
-        rect.size({ width, height });
-        texto.size({ width, height });
-        grupo.position({
-            x: valorSeguro(inspector.x.value, grupo.x(), 0, ANCHO_LIENZO),
-            y: valorSeguro(inspector.y.value, grupo.y(), 0, ALTO_LIENZO)
+            const name = document.createElement("input");
+            name.type = "text";
+            name.maxLength = 80;
+            name.value = section.etiqueta;
+            name.dataset.sectionId = section.id;
+
+            const category = document.createElement("select");
+            category.dataset.sectionId = section.id;
+            CATEGORIES.forEach((item) => {
+                const option = document.createElement("option");
+                option.value = item;
+                option.textContent = item;
+                category.appendChild(option);
+            });
+            category.value = CATEGORIES.includes(section.categoria) ? section.categoria : "Otro";
+
+            const color = document.createElement("input");
+            color.type = "color";
+            color.value = /^#[0-9a-f]{6}$/i.test(section.color) ? section.color : COLORS.Otro;
+            color.dataset.sectionId = section.id;
+
+            name.addEventListener("input", updateSection);
+            category.addEventListener("change", updateSection);
+            color.addEventListener("input", updateSection);
+            row.append(name, category, color);
+            list.appendChild(row);
         });
-        grupo.rotation(((valorSeguro(inspector.rotation.value, grupo.rotation(), -360, 360) % 360) + 360) % 360);
-        limitarElemento(grupo);
-        actualizarInspector();
-        elementLayer.batchDraw();
-        recordarCambio();
     }
 
-    function consolidarTransformacion() {
-        selected.forEach((grupo) => {
-            const rect = grupo.findOne("Rect");
-            const texto = grupo.findOne("Text");
-            const scaleX = grupo.scaleX();
-            const scaleY = grupo.scaleY();
+    function updateSection(event) {
+        if (selected.length !== 1) return;
+        const group = selected[0];
+        const metadata = getMetadata(group);
+        const section = metadata.secciones.find((item) => item.id === event.currentTarget.dataset.sectionId);
+        if (!section) return;
+
+        if (event.currentTarget.type === "color") {
+            section.color = event.currentTarget.value;
+        } else if (event.currentTarget.tagName === "SELECT") {
+            section.categoria = event.currentTarget.value;
+            section.color = COLORS[event.currentTarget.value] || section.color;
+        } else {
+            section.etiqueta = event.currentTarget.value.slice(0, 80);
+        }
+        group.setAttr("metadata", metadata);
+        redrawInternal(group);
+        rememberHistory();
+    }
+
+    function applyGeometry(group) {
+        const rect = group.findOne(".element-bg");
+        const label = group.findOne(".element-label");
+        rect.size({
+            width: safeInt($("input-ancho")?.value, rect.width(), 32, WIDTH),
+            height: safeInt($("input-alto")?.value, rect.height(), 32, HEIGHT)
+        });
+        label.size({ width: rect.width(), height: rect.height() });
+        group.position({
+            x: safeInt($("input-pos-x")?.value, group.x(), 0, WIDTH),
+            y: safeInt($("input-pos-y")?.value, group.y(), 0, HEIGHT)
+        });
+        group.rotation(normalizeRotation($("input-rotacion")?.value || 0));
+        redrawInternal(group);
+        limitGroup(group);
+        updateInspector();
+        rememberHistory();
+    }
+
+    function applyType(group, tipo) {
+        if (!Object.hasOwn(TYPES, tipo)) return;
+        group.setAttrs({
+            tipo,
+            metadata: normalizeMetadata(tipo, group.getAttr("metadata"))
+        });
+        const rect = group.findOne(".element-bg");
+        const label = group.findOne(".element-label");
+        rect.fill(tipo === "stand"
+            ? "#ede9fe"
+            : tipo === "bano"
+                ? "#e2e8f0"
+                : TYPES[tipo].color);
+        rect.stroke(tipo === "stand" ? "#7c3aed" : "#172033");
+        rect.strokeWidth(tipo === "stand" ? 3 : 2);
+        rect.cornerRadius(tipo === "entrada" ? 18 : tipo === "bano" ? 6 : 8);
+        label.fill(tipo === "estanteria" ? "#172033" : "#ffffff");
+        label.text(tipo === "caja"
+            ? "CAJA"
+            : tipo === "entrada"
+                ? "ENTRADA →"
+                : tipo === "stand"
+                    ? "STAND"
+                    : tipo === "bano"
+                        ? "Baño"
+                        : tipo === "estanteria"
+                            ? ""
+                            : group.getAttr("etiqueta"));
+        redrawInternal(group);
+        updateInspector();
+        rememberHistory(true);
+    }
+
+    transformer.on("transform", () => {
+        layer.batchDraw();
+    });
+
+    transformer.on("transformend", () => {
+        selected.forEach((group) => {
+            const rect = group.findOne(".element-bg");
+            const label = group.findOne(".element-label");
+            const nuevoAncho = Math.max(32, Math.round(rect.width() * group.scaleX()));
+            const nuevoAlto = Math.max(32, Math.round(rect.height() * group.scaleY()));
             rect.size({
-                width: Math.max(20, Math.min(ANCHO_LIENZO, Math.round(rect.width() * scaleX))),
-                height: Math.max(20, Math.min(ALTO_LIENZO, Math.round(rect.height() * scaleY)))
+                width: Math.min(WIDTH, Math.max(32, nuevoAncho)),
+                height: Math.min(HEIGHT, Math.max(32, nuevoAlto))
             });
-            texto.size({ width: rect.width(), height: rect.height() });
-            grupo.scale({ x: 1, y: 1 });
-            grupo.rotation(((Math.round(grupo.rotation()) % 360) + 360) % 360);
-            limitarElemento(grupo);
+            label.size({ width: rect.width(), height: rect.height() });
+            group.scale({ x: 1, y: 1 });
+            group.rotation(normalizeRotation(group.rotation()));
+            redrawInternal(group);
+            limitGroup(group);
+            updateInspector();
         });
-        actualizarInspector();
-        elementLayer.batchDraw();
-        recordarCambio(true);
-    }
+        transformer.forceUpdate();
+        rememberHistory(true);
+    });
 
-    function setDraggableElementos() {
-        world.find("Group").forEach((grupo) => grupo.draggable(!panMode && !spaceDown));
-        container.style.cursor = panMode || spaceDown ? "grab" : "default";
-        $("btn-modo-pan").setAttribute("aria-pressed", String(panMode));
-    }
-
-    function aplicarZoom(nuevoZoom, punto = { x: ANCHO_LIENZO / 2, y: ALTO_LIENZO / 2 }) {
-        const escalaAnterior = zoom;
-        const puntoMundo = {
-            x: (punto.x - pan.x) / escalaAnterior,
-            y: (punto.y - pan.y) / escalaAnterior
-        };
-        zoom = Math.max(0.5, Math.min(2.5, nuevoZoom));
-        pan = {
-            x: punto.x - puntoMundo.x * zoom,
-            y: punto.y - puntoMundo.y * zoom
-        };
-        limitarPan();
-        limpiarGuias();
-        dibujarCuadricula();
-        sincronizarVista();
-    }
-
-    function posicionEvento(evento) {
-        const rect = container.getBoundingClientRect();
-        return {
-            x: ((evento.clientX - rect.left) / rect.width) * ANCHO_LIENZO,
-            y: ((evento.clientY - rect.top) / rect.height) * ALTO_LIENZO
-        };
-    }
-
-    function iniciarPan(evento) {
-        if (!panMode && !spaceDown) return;
-        evento.preventDefault();
-        panGesture = { pointer: posicionEvento(evento), origen: { ...pan } };
-        container.style.cursor = "grabbing";
-        container.setPointerCapture?.(evento.pointerId);
-    }
-
-    function moverPan(evento) {
-        if (!panGesture) return;
-        evento.preventDefault();
-        const actual = posicionEvento(evento);
-        pan = {
-            x: panGesture.origen.x + actual.x - panGesture.pointer.x,
-            y: panGesture.origen.y + actual.y - panGesture.pointer.y
-        };
-        limitarPan();
-        sincronizarVista();
-    }
-
-    function terminarPan() {
-        if (!panGesture) return;
-        panGesture = null;
-        setDraggableElementos();
-    }
-
-    function crearSnapshotDesdeElementos(elementos, colores = []) {
-        if (!Array.isArray(elementos) || elementos.length > MAX_ELEMENTOS) {
-            throw new Error(`El plano admite hasta ${MAX_ELEMENTOS} elementos.`);
-        }
-        return {
-            elementos: elementos.map(normalizarElemento),
-            colores: elementos.map((_, indice) => /^#[0-9a-f]{6}$/i.test(colores[indice] || "") ? colores[indice] : null)
-        };
-    }
-
-    function aplicarElementoGuardado(grupo, datos) {
-        const elemento = normalizarElemento(datos);
-        const rect = grupo.findOne("Rect");
-        const texto = grupo.findOne("Text");
-        grupo.setAttrs({
-            id_elemento: elemento.id_elemento,
-            tipo: elemento.tipo,
-            etiqueta: elemento.etiqueta,
-            rotation: elemento.rotacion
-        });
-        grupo.position({ x: elemento.pos_x, y: elemento.pos_y });
-        rect.size({ width: elemento.ancho, height: elemento.alto });
-        texto.size({ width: elemento.ancho, height: elemento.alto });
-        texto.text(elemento.etiqueta);
-        limitarElemento(grupo);
-    }
-
-    function reemplazarPlano(snapshot) {
-        selected = [];
-        transformer.nodes([]);
-        world.destroyChildren();
-        snapshot.elementos.forEach((elemento, indice) => {
-            crearElemento(elemento, snapshot.colores[indice]);
-        });
-        actualizarInspector();
-        $("inspector-vacio").hidden = false;
-        $("inspector-contenido").hidden = true;
-        $("estado-seleccion").textContent = "Sin selección";
-        elementLayer.batchDraw();
-    }
-
-    function cargarBorradorLocal() {
-        try {
-            const guardado = localStorage.getItem(draftKey);
-            if (!guardado) return null;
-            const borrador = JSON.parse(guardado);
-            if (!borrador || borrador.version !== 1 || !borrador.snapshot) return null;
-            return crearSnapshotDesdeElementos(borrador.snapshot.elementos, borrador.snapshot.colores || []);
-        } catch (error) {
-            mostrarToast(`El borrador local no se pudo leer: ${error.message}`, "error");
-            return null;
-        }
-    }
-
-    function actualizarHistorialInicial(snapshot) {
-        history = [snapshot];
-        historyIndex = 0;
-        actualizarIndicadores();
-    }
-
-    function aplicarBorrador() {
-        if (!localDraft) return;
-        reemplazarPlano(localDraft);
-        recordarCambio(true);
-        $("btn-restaurar-borrador").hidden = true;
-        mostrarToast("Borrador local restaurado. Guarda el plano para sincronizarlo con la tienda.");
-    }
-
-    async function cargarPlanoInicial() {
-        localDraft = cargarBorradorLocal();
-        try {
-            const response = await fetch("api.php?action=obtener_plano_admin", {
-                headers: { "Accept": "application/json" }
-            });
-            const data = await response.json();
-            if (!response.ok || !data.ok || !Array.isArray(data.elementos)) {
-                throw new Error(data.mensaje || "No se pudo cargar el plano guardado.");
-            }
-            if (data.elementos.length > MAX_ELEMENTOS) {
-                throw new Error(`El plano admite hasta ${MAX_ELEMENTOS} elementos.`);
-            }
-            const colores = data.elementos.map((elemento) => elementColors[String(elemento.id_elemento)] || null);
-            const snapshot = crearSnapshotDesdeElementos(data.elementos, colores);
-            reemplazarPlano(snapshot);
-            savedSnapshot = snapshot;
-            actualizarHistorialInicial(snapshot);
-            status.textContent = "Plano cargado";
-            if (localDraft && serializar(localDraft) !== serializar(snapshot)) {
-                $("btn-restaurar-borrador").hidden = false;
-                $("texto-borrador").textContent = "Hay cambios locales no sincronizados.";
-            } else {
-                $("btn-restaurar-borrador").hidden = true;
-                $("texto-borrador").textContent = "No hay cambios locales pendientes.";
-            }
-        } catch (error) {
-            if (localDraft) {
-                savedSnapshot = { elementos: [], colores: [] };
-                reemplazarPlano(localDraft);
-                actualizarHistorialInicial(savedSnapshot);
-                recordarCambio(true);
-                $("btn-restaurar-borrador").hidden = true;
-                mostrarToast("Sin conexión con el servidor: se restauró el borrador local.", "error");
-            } else {
-                savedSnapshot = { elementos: [], colores: [] };
-                actualizarHistorialInicial(savedSnapshot);
-                status.textContent = "No se pudo cargar el plano";
-                status.classList.add("is-pending");
-                mostrarToast(`${error.message} No se cargaron datos de ejemplo.`, "error");
-            }
-        }
-    }
-
-    function exportarPlanoJSON() {
-        return world.find("Group").map((grupo) => {
-            const rect = grupo.findOne("Rect");
+    function exportElements() {
+        return world.find(".elemento-plano").map((group) => {
+            const rect = group.findOne(".element-bg");
             return {
-                id_elemento: grupo.getAttr("id_elemento"),
-                tipo: grupo.getAttr("tipo"),
-                etiqueta: grupo.getAttr("etiqueta"),
-                pos_x: Math.round(grupo.x()),
-                pos_y: Math.round(grupo.y()),
+                id_elemento: group.getAttr("id_elemento"),
+                tipo: group.getAttr("tipo"),
+                etiqueta: group.getAttr("etiqueta"),
+                pos_x: Math.round(group.x()),
+                pos_y: Math.round(group.y()),
                 ancho: Math.round(rect.width()),
                 alto: Math.round(rect.height()),
-                rotacion: ((Math.round(grupo.rotation()) % 360) + 360) % 360
+                rotacion: normalizeRotation(group.rotation()),
+                metadata: normalizeMetadata(group.getAttr("tipo"), group.getAttr("metadata"))
             };
         });
     }
 
-    function actualizarColoresPersistidos() {
-        const colores = {};
-        world.find("Group").forEach((grupo) => {
-            const id = grupo.getAttr("id_elemento");
-            if (id !== null && id !== undefined) colores[String(id)] = grupo.getAttr("color");
-        });
-        elementColors = colores;
+    function snapshot() {
+        return { elementos: exportElements() };
+    }
+
+    function serialize(value) {
+        return JSON.stringify(value);
+    }
+
+    function updateIndicators() {
+        const pending = serialize(snapshot()) !== serialize(savedSnapshot);
+        if ($("estado-cambios")) {
+            $("estado-cambios").textContent = pending ? "Cambios pendientes" : "Todo guardado";
+            $("estado-cambios").classList.toggle("is-pending", pending);
+            $("estado-cambios").classList.toggle("is-saved", !pending);
+        }
+        if ($("btn-deshacer")) $("btn-deshacer").disabled = historyIndex <= 0;
+        if ($("btn-rehacer")) $("btn-rehacer").disabled = historyIndex < 0 || historyIndex >= history.length - 1;
+    }
+
+    function saveDraft() {
+        const current = snapshot();
+        if (serialize(current) === serialize(savedSnapshot)) {
+            try { localStorage.removeItem(draftKey); } catch {}
+            if ($("texto-borrador")) $("texto-borrador").textContent = "Sin cambios locales pendientes.";
+            if ($("btn-restaurar-borrador")) $("btn-restaurar-borrador").hidden = true;
+            updateIndicators();
+            return;
+        }
         try {
-            localStorage.setItem(colorsKey, JSON.stringify(elementColors));
+            localStorage.setItem(draftKey, JSON.stringify({
+                version: 2,
+                updated_at: new Date().toISOString(),
+                snapshot: current
+            }));
+            if ($("texto-borrador")) $("texto-borrador").textContent = "Hay cambios sin guardar en este dispositivo.";
+            if ($("btn-restaurar-borrador")) $("btn-restaurar-borrador").hidden = false;
         } catch {
-            mostrarToast("El plano se guardó, pero no se conservaron los colores personalizados localmente.", "error");
+            showToast("No se pudo guardar el respaldo local.", "error");
+        }
+        updateIndicators();
+    }
+
+    function rememberHistory(immediate = false) {
+        const current = snapshot();
+        if (historyIndex >= 0 && serialize(history[historyIndex]) === serialize(current)) {
+            window.clearTimeout(draftTimer);
+            draftTimer = window.setTimeout(saveDraft, 350);
+            updateIndicators();
+            return;
+        }
+        const register = () => {
+            history = history.slice(0, historyIndex + 1);
+            history.push(current);
+            if (history.length > 60) history.shift();
+            historyIndex = history.length - 1;
+            updateIndicators();
+            window.clearTimeout(draftTimer);
+            draftTimer = window.setTimeout(saveDraft, 350);
+        };
+        window.clearTimeout(historyTimer);
+        if (immediate) register();
+        else historyTimer = window.setTimeout(register, 220);
+    }
+
+    function replacePlan(snapshotValue) {
+        selected = [];
+        transformer.nodes([]);
+        world.destroyChildren();
+        const elements = Array.isArray(snapshotValue.elementos) ? snapshotValue.elementos : [];
+        elements.slice(0, MAX_ELEMENTS).forEach((element) => createElement(element));
+        selectGroup(null);
+        layer.batchDraw();
+    }
+
+    function lightDemo() {
+        return {
+            elementos: [
+                { tipo: "entrada", etiqueta: "Entrada", pos_x: 40, pos_y: 620, ancho: 110, alto: 36, rotacion: 0, metadata: { version: 1, subtipo: "entrada" } },
+                { tipo: "caja", etiqueta: "Caja", pos_x: 760, pos_y: 600, ancho: 90, alto: 50, rotacion: 0, metadata: { version: 1, subtipo: "caja" } },
+                { tipo: "bano", etiqueta: "Baño", pos_x: 920, pos_y: 620, ancho: 48, alto: 48, rotacion: 0, metadata: { version: 1, subtipo: "bano" } },
+                {
+                    tipo: "estanteria", etiqueta: "Estantería 1",
+                    pos_x: 220, pos_y: 160, ancho: 320, alto: 48, rotacion: 0,
+                    metadata: normalizeMetadata("estanteria", { nevera: "ninguno", secciones: [{ id: "tramo-1", etiqueta: "General", categoria: "Otro", color: COLORS.Otro }] })
+                },
+                {
+                    tipo: "estanteria", etiqueta: "Estantería 2",
+                    pos_x: 220, pos_y: 280, ancho: 320, alto: 48, rotacion: 0,
+                    metadata: normalizeMetadata("estanteria", { nevera: "ninguno", secciones: [{ id: "tramo-2", etiqueta: "General", categoria: "Otro", color: COLORS.Otro }] })
+                }
+            ]
+        };
+    }
+
+    function loadDraft() {
+        try {
+            const draft = JSON.parse(localStorage.getItem(draftKey) || "null");
+            if (!draft || draft.version !== 2 || !draft.snapshot || !Array.isArray(draft.snapshot.elementos)) return null;
+            if (draft.snapshot.elementos.length > MAX_ELEMENTS) return null;
+            return { elementos: draft.snapshot.elementos.map(normalizeElement) };
+        } catch (error) {
+            console.warn("[SuperMaps] Borrador local descartado:", error);
+            return null;
         }
     }
 
-    async function guardarPlano() {
-        const elementos = exportarPlanoJSON();
-        $("btn-guardar-plano").disabled = true;
-        status.textContent = "Guardando plano...";
-        status.classList.remove("is-saved");
+    async function loadInitialPlan() {
+        const localDraft = loadDraft();
+        try {
+            const response = await fetch("api.php?action=obtener_plano_admin", {
+                headers: { Accept: "application/json" }
+            });
+            const data = await response.json();
+            if (!response.ok || !data.ok || !Array.isArray(data.elementos)) {
+                throw new Error(data.mensaje || "No se pudo cargar el plano.");
+            }
+            const initial = data.elementos.length
+                ? { elementos: data.elementos.map(normalizeElement) }
+                : lightDemo();
+            replacePlan(initial);
+            savedSnapshot = data.elementos.length ? initial : { elementos: [] };
+            history = [savedSnapshot];
+            historyIndex = 0;
+            if ($("estado-cambios")) {
+                $("estado-cambios").textContent = data.elementos.length ? "Plano cargado" : "Demo ligera cargada";
+            }
+            if (localDraft && serialize(localDraft) !== serialize(initial)) {
+                if ($("btn-restaurar-borrador")) $("btn-restaurar-borrador").hidden = false;
+                if ($("texto-borrador")) $("texto-borrador").textContent = "Hay cambios locales sin guardar.";
+            }
+        } catch (error) {
+            if (localDraft) {
+                replacePlan(localDraft);
+                savedSnapshot = { elementos: [] };
+            } else {
+                replacePlan(lightDemo());
+                savedSnapshot = { elementos: [] };
+            }
+            history = [savedSnapshot];
+            historyIndex = 0;
+            showToast(`${error.message} Se conserva el respaldo local si existe.`, "error");
+        }
+        updateIndicators();
+    }
+
+    async function savePlan() {
+        if (world.find(".elemento-plano").length > MAX_ELEMENTS) {
+            showToast("El plano admite hasta 500 elementos.", "error");
+            return;
+        }
+        if ($("btn-guardar-plano")) $("btn-guardar-plano").disabled = true;
+        if ($("estado-cambios")) $("estado-cambios").textContent = "Guardando plano...";
         try {
             const response = await fetch("api.php?action=guardar_plano", {
                 method: "POST",
                 headers: {
-                    "Accept": "application/json",
+                    Accept: "application/json",
                     "Content-Type": "application/json"
                 },
-                body: JSON.stringify({ elementos })
+                body: JSON.stringify({ elementos: exportElements() })
             });
             const data = await response.json();
-            if (!response.ok || !data.ok) {
-                throw new Error(data.mensaje || "No se pudo guardar el plano.");
+            if (!response.ok || !data.ok) throw new Error(data.mensaje || "No se pudo guardar el plano.");
+            if (!Array.isArray(data.elementos) || data.elementos.length !== world.find(".elemento-plano").length) {
+                throw new Error("Respuesta incompleta del servidor.");
             }
-            const grupos = world.find("Group");
-            if (!Array.isArray(data.elementos) || data.elementos.length !== grupos.length) {
-                throw new Error("El servidor guardó el plano, pero devolvió una respuesta incompleta.");
-            }
-            grupos.forEach((grupo, indice) => aplicarElementoGuardado(grupo, data.elementos[indice]));
-            actualizarColoresPersistidos();
-            savedSnapshot = snapshotActual();
+            replacePlan({ elementos: data.elementos.map(normalizeElement) });
+            savedSnapshot = snapshot();
             history[historyIndex] = savedSnapshot;
-            try {
-                localStorage.removeItem(draftKey);
-            } catch {
-                mostrarToast("El plano se guardó, pero no se pudo borrar el borrador local.", "error");
-            }
-            $("btn-restaurar-borrador").hidden = true;
-            $("texto-borrador").textContent = "No hay cambios locales pendientes.";
-            actualizarIndicadores();
-            mostrarToast("Plano guardado correctamente en la tienda.");
+            try { localStorage.removeItem(draftKey); } catch {}
+            if ($("btn-restaurar-borrador")) $("btn-restaurar-borrador").hidden = true;
+            if ($("texto-borrador")) $("texto-borrador").textContent = "Sin cambios locales pendientes.";
+            updateIndicators();
+            showToast("Plano guardado correctamente.");
         } catch (error) {
-            status.textContent = "Cambios pendientes";
-            status.classList.add("is-pending");
-            mostrarToast(`${error.message} El borrador local se conserva.`, "error");
+            saveDraft();
+            showToast(`${error.message} El borrador local se conserva.`, "error");
         } finally {
-            $("btn-guardar-plano").disabled = false;
+            if ($("btn-guardar-plano")) $("btn-guardar-plano").disabled = false;
         }
     }
 
-    function eliminarSeleccion() {
-        if (selected.length === 0) return;
-        selected.forEach((grupo) => grupo.destroy());
-        seleccionarGrupo(null);
-        recordarCambio(true);
+    function deleteSelected() {
+        if (!selected.length) return;
+        selected.forEach((group) => group.destroy());
+        selectGroup(null);
+        rememberHistory(true);
     }
 
-    function duplicarSeleccion() {
-        const copias = selected.map((grupo) => {
-            const rect = grupo.findOne("Rect");
-            return crearElemento({
-                id_elemento: null,
-                tipo: grupo.getAttr("tipo"),
-                etiqueta: `${grupo.getAttr("etiqueta")} copia`,
-                pos_x: grupo.x() + 30,
-                pos_y: grupo.y() + 30,
+    function duplicateSelected() {
+        if (!selected.length) return;
+        const copies = [];
+        selected.forEach((group) => {
+            const rect = group.findOne(".element-bg");
+            const copy = createElement({
+                tipo: group.getAttr("tipo"),
+                etiqueta: `${group.getAttr("etiqueta")} copia`,
+                pos_x: group.x() + 30,
+                pos_y: group.y() + 30,
                 ancho: rect.width(),
                 alto: rect.height(),
-                rotacion: grupo.rotation()
-            }, grupo.getAttr("color"));
+                rotacion: group.rotation(),
+                metadata: getMetadata(group)
+            });
+            copies.push(copy);
         });
-        seleccionarGrupo(copias[0] || null);
-        copias.slice(1).forEach((grupo) => seleccionarGrupo(grupo, true));
-        recordarCambio(true);
+        selectGroup(copies[0] || null);
+        rememberHistory(true);
     }
 
-    function aplicarPlantilla() {
-        const key = $("selector-plantilla").value;
-        const plantilla = plantillas[key];
-        if (!plantilla) return;
-        if (world.find("Group").length > 0 && !window.confirm("La plantilla sustituirá el contenido actual del plano. ¿Continuar?")) {
-            return;
+    function applySections() {
+        if (selected.length !== 1) return;
+        const group = selected[0];
+        if (group.getAttr("tipo") !== "estanteria") return;
+        const count = safeInt($("select-tramos")?.value, 1, 1, 6);
+        const metadata = getMetadata(group);
+        const sections = [];
+        for (let index = 0; index < count; index++) {
+            sections.push(metadata.secciones[index] ? { ...metadata.secciones[index] } : {
+                id: makeSectionId(index),
+                etiqueta: `Tramo ${index + 1}`,
+                categoria: "Otro",
+                color: COLORS.Otro
+            });
         }
-        reemplazarPlano(crearSnapshotDesdeElementos(plantilla));
-        seleccionarGrupo(null);
-        recordarCambio(true);
-        mostrarToast("Plantilla añadida. Revisa la distribución y guarda los cambios.");
+        metadata.secciones = sections;
+        group.setAttr("metadata", metadata);
+        redrawInternal(group);
+        renderSections(sections);
+        rememberHistory(true);
     }
 
-    function descargarJSON() {
-        const contenido = JSON.stringify(exportarPlanoJSON(), null, 2);
-        const url = URL.createObjectURL(new Blob([contenido], { type: "application/json" }));
-        const enlace = document.createElement("a");
-        enlace.href = url;
-        enlace.download = `plano-supermercado-${storeId || "tienda"}.json`;
-        enlace.click();
+    function undo(redo = false) {
+        const next = historyIndex + (redo ? 1 : -1);
+        if (next < 0 || next >= history.length) return;
+        historyIndex = next;
+        replacePlan(history[historyIndex]);
+        updateIndicators();
+    }
+
+    function exportJSON() {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(exportElements(), null, 2)], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `plano-supermercado-${storeId}.json`;
+        link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    async function importarJSON(file) {
+    async function importJSON(file) {
         if (!file) return;
         try {
             const parsed = JSON.parse(await file.text());
-            const elementos = Array.isArray(parsed) ? parsed : parsed?.elementos;
-            const snapshot = crearSnapshotDesdeElementos(elementos);
-            reemplazarPlano(snapshot);
-            seleccionarGrupo(null);
-            recordarCambio(true);
-            mostrarToast("JSON importado como cambios pendientes. Guarda para sincronizarlo.");
+            const elements = Array.isArray(parsed) ? parsed : parsed?.elementos;
+            if (!Array.isArray(elements) || elements.length > MAX_ELEMENTS) throw new Error("JSON inválido.");
+            replacePlan({ elementos: elements.map(normalizeElement) });
+            rememberHistory(true);
+            showToast("JSON importado.");
         } catch (error) {
-            mostrarToast(`No se pudo importar el archivo: ${error.message}`, "error");
-        } finally {
-            $("input-importar-json").value = "";
+            showToast(`No se pudo importar: ${error.message}`, "error");
         }
     }
 
-    function deshacer(rehacer = false) {
-        const siguiente = historyIndex + (rehacer ? 1 : -1);
-        if (siguiente < 0 || siguiente >= history.length) return;
-        historyIndex = siguiente;
-        reemplazarPlano(history[historyIndex]);
-        actualizarIndicadores();
-        programarBorrador();
-    }
-
-    function aplicarEstiloElemento(grupo) {
-        grupo.findOne("Rect").strokeWidth(borderWidth);
-    }
-
-    document.querySelectorAll(".btn-add").forEach((boton) => {
-        boton.addEventListener("click", () => {
-            const tipo = boton.dataset.tipo;
-            if (!Object.hasOwn(estilosTipo, tipo)) return;
-            const indice = world.find("Group").length;
-            const estilo = estilosTipo[tipo];
-            const grupo = crearElemento({
+    const addButtons = document.querySelectorAll("[data-add]");
+    if (addButtons.length === 0) console.warn("[SuperMaps] No hay botones [data-add] en la biblioteca.");
+    addButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+            if (world.find(".elemento-plano").length >= MAX_ELEMENTS) return;
+            const tipo = button.dataset.add;
+            const style = TYPES[tipo];
+            const index = world.find(".elemento-plano").length;
+            const metadata = tipo === "estanteria"
+                ? normalizeMetadata("estanteria", {
+                    nevera: "ninguno",
+                    secciones: [{ id: makeSectionId(0), etiqueta: "General", categoria: "Otro", color: COLORS.Otro }]
+                })
+                : tipo === "stand"
+                    ? { version: 1, subtipo: "stand" }
+                    : { version: 1, subtipo: tipo };
+            const group = createElement({
                 tipo,
-                etiqueta: estilo.nombre,
-                pos_x: 50 + (indice % 5) * 145,
-                pos_y: 50 + (Math.floor(indice / 5) % 5) * 105
+                etiqueta: style.label,
+                pos_x: 40 + (index % 5) * 180,
+                pos_y: 40 + (Math.floor(index / 5) % 5) * 120,
+                ancho: style.width,
+                alto: style.height,
+                rotacion: 0,
+                metadata
             });
-            seleccionarGrupo(grupo);
-            recordarCambio(true);
+            selectGroup(group);
+            rememberHistory(true);
         });
     });
 
-    $("input-etiqueta").addEventListener("input", () => {
+    bind("input-etiqueta", "input", () => {
         if (selected.length !== 1) return;
-        const grupo = selected[0];
-        grupo.setAttr("etiqueta", inspector.label.value.slice(0, 80));
-        grupo.findOne("Text").text(grupo.getAttr("etiqueta"));
-        $("estado-seleccion").textContent = grupo.getAttr("etiqueta");
-        elementLayer.batchDraw();
-        recordarCambio();
+        const group = selected[0];
+        group.setAttr("etiqueta", $("input-etiqueta").value.slice(0, 80));
+        const label = group.findOne(".element-label");
+        if (group.getAttr("tipo") === "stand") {
+            label.text("STAND");
+        } else if (group.getAttr("tipo") !== "caja" &&
+                   group.getAttr("tipo") !== "entrada" &&
+                   group.getAttr("tipo") !== "estanteria") {
+            label.text(group.getAttr("etiqueta"));
+        }
+        if ($("estado-seleccion")) $("estado-seleccion").textContent = group.getAttr("etiqueta");
+        rememberHistory();
     });
 
-    $("select-tipo").addEventListener("change", () => {
-        if (selected.length !== 1) return;
-        setTipo(selected[0], inspector.type.value);
-        recordarCambio(true);
-    });
-
-    $("input-color-elemento").addEventListener("input", () => {
-        if (selected.length !== 1) return;
-        const grupo = selected[0];
-        grupo.setAttr("color", inspector.color.value);
-        grupo.findOne("Rect").fill(inspector.color.value);
-        elementLayer.batchDraw();
-        recordarCambio();
+    bind("select-tipo", "change", () => {
+        if (selected.length === 1) applyType(selected[0], $("select-tipo").value);
     });
 
     ["input-pos-x", "input-pos-y", "input-ancho", "input-alto", "input-rotacion"].forEach((id) => {
-        $(id).addEventListener("input", () => {
-            if (selected.length === 1) aplicarGeometria(selected[0]);
+        bind(id, "input", () => {
+            if (selected.length === 1) applyGeometry(selected[0]);
         });
     });
-    $("slider-rotacion").addEventListener("input", () => {
+
+    bind("select-nevera", "change", () => {
         if (selected.length !== 1) return;
-        inspector.rotation.value = $("slider-rotacion").value;
-        aplicarGeometria(selected[0]);
+        const group = selected[0];
+        const metadata = getMetadata(group);
+        metadata.nevera = $("select-nevera").value;
+        group.setAttr("metadata", metadata);
+        redrawInternal(group);
+        rememberHistory(true);
     });
 
-    $("btn-eliminar").addEventListener("click", eliminarSeleccion);
-    $("btn-eliminar-multiple").addEventListener("click", eliminarSeleccion);
-    $("btn-duplicar").addEventListener("click", duplicarSeleccion);
-    $("btn-frente").addEventListener("click", () => {
-        selected.forEach((grupo) => grupo.moveToTop());
-        transformer.moveToTop();
-        recordarCambio(true);
-    });
-    $("btn-fondo").addEventListener("click", () => {
-        [...selected].reverse().forEach((grupo) => grupo.moveToBottom());
-        transformer.moveToTop();
-        recordarCambio(true);
-    });
-    $("btn-aplicar-plantilla").addEventListener("click", aplicarPlantilla);
-    $("btn-guardar-plano").addEventListener("click", guardarPlano);
-    $("btn-exportar").addEventListener("click", descargarJSON);
-    $("input-importar-json").addEventListener("change", (evento) => importarJSON(evento.target.files?.[0]));
-    $("btn-restaurar-borrador").addEventListener("click", aplicarBorrador);
-    $("btn-deshacer").addEventListener("click", () => deshacer(false));
-    $("btn-rehacer").addEventListener("click", () => deshacer(true));
+    bind("btn-aplicar-tramos", "click", applySections);
+    bind("btn-eliminar", "click", deleteSelected);
+    bind("btn-duplicar", "click", duplicateSelected);
+    bind("btn-guardar-plano", "click", savePlan);
+    bind("btn-exportar", "click", exportJSON);
+    bind("input-importar-json", "change", (event) => importJSON(event.target.files?.[0]));
+    bind("btn-deshacer", "click", () => undo(false));
+    bind("btn-rehacer", "click", () => undo(true));
 
-    $("selector-cuadricula").addEventListener("change", () => {
-        gridSize = Number($("selector-cuadricula").value);
-        appearance.gridSize = gridSize;
-        guardarApariencia();
-        dibujarCuadricula();
+    const rotationButtons = document.querySelectorAll("[data-rotacion]");
+    if (rotationButtons.length === 0) console.warn("[SuperMaps] No hay botones [data-rotacion] en el inspector.");
+    rotationButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+            if (selected.length !== 1) return;
+            const group = selected[0];
+            const delta = Number(button.dataset.rotacion);
+            group.rotation(delta === 0 ? 0 : normalizeRotation(group.rotation() + delta));
+            limitGroup(group);
+            updateInspector();
+            redrawInternal(group);
+            rememberHistory(true);
+        });
     });
-    $("check-cuadricula").addEventListener("change", () => {
-        gridVisible = $("check-cuadricula").checked;
-        appearance.gridVisible = gridVisible;
-        guardarApariencia();
-        dibujarCuadricula();
+
+    bind("btn-restaurar-borrador", "click", () => {
+        const draft = loadDraft();
+        if (!draft) return;
+        replacePlan(draft);
+        rememberHistory(true);
+        $("btn-restaurar-borrador").hidden = true;
+        showToast("Borrador local restaurado.");
     });
-    $("check-guias").addEventListener("change", () => {
-        snapToElements = $("check-guias").checked;
-        appearance.snapToElements = snapToElements;
-        guardarApariencia();
-    });
-    $("input-color-marca").addEventListener("input", () => {
-        appearance.colorMarca = $("input-color-marca").value;
-        aplicarApariencia();
-        guardarApariencia();
-    });
-    $("selector-estilo-pasillos").addEventListener("change", () => {
-        aisleStyle = $("selector-estilo-pasillos").value;
-        appearance.aisleStyle = aisleStyle;
-        guardarApariencia();
-        dibujarCuadricula();
-    });
-    $("input-grosor-borde").addEventListener("input", () => {
-        borderWidth = Number($("input-grosor-borde").value);
-        appearance.borderWidth = borderWidth;
-        $("valor-grosor-borde").value = `${borderWidth} px`;
-        world.find("Group").forEach(aplicarEstiloElemento);
-        elementLayer.batchDraw();
-        guardarApariencia();
-    });
-    $("input-grosor-borde").addEventListener("change", () => recordarCambio(true));
-    $("btn-tema").addEventListener("click", () => {
+
+    bind("btn-tema", "click", () => {
         appearance.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-        aplicarApariencia();
-        guardarApariencia();
-        dibujarCuadricula();
+        document.documentElement.dataset.theme = appearance.theme;
+        $("btn-tema").textContent = appearance.theme === "dark" ? "Tema claro" : "Tema oscuro";
+        try { localStorage.setItem(appearanceKey, JSON.stringify(appearance)); } catch {}
     });
 
-    $("btn-modo-pan").addEventListener("click", () => {
+    bind("btn-modo-pan", "click", () => {
         panMode = !panMode;
-        setDraggableElementos();
+        world.find(".elemento-plano").forEach((group) => group.draggable(!panMode));
+        $("btn-modo-pan").setAttribute("aria-pressed", String(panMode));
+        container.style.cursor = panMode ? "grab" : "default";
     });
-    $("btn-zoom-mas").addEventListener("click", () => aplicarZoom(zoom * 1.2));
-    $("btn-zoom-menos").addEventListener("click", () => aplicarZoom(zoom / 1.2));
-    $("btn-resetear-vista").addEventListener("click", () => {
+    bind("btn-zoom-mas", "click", () => applyZoom(zoom * 1.2));
+    bind("btn-zoom-menos", "click", () => applyZoom(zoom / 1.2));
+    bind("btn-resetear-vista", "click", () => {
         zoom = 1;
         pan = { x: 0, y: 0 };
-        dibujarCuadricula();
-        sincronizarVista();
+        syncView();
     });
 
-    container.addEventListener("pointerdown", iniciarPan);
-    container.addEventListener("pointermove", moverPan);
-    container.addEventListener("pointerup", terminarPan);
-    container.addEventListener("pointercancel", terminarPan);
-    stage.on("wheel", (evento) => {
-        evento.evt.preventDefault();
-        const puntero = stage.getPointerPosition();
-        if (!puntero) return;
-        aplicarZoom(zoom * (evento.evt.deltaY > 0 ? 0.9 : 1.1), puntero);
+    container.addEventListener("pointerdown", (event) => {
+        if (!panMode) return;
+        panGesture = {
+            point: { x: event.offsetX / baseScaleX, y: event.offsetY / baseScaleY },
+            origin: { ...pan }
+        };
+        container.style.cursor = "grabbing";
     });
-    stage.on("click tap", (evento) => {
-        if (evento.target === stage) seleccionarGrupo(null);
+    container.addEventListener("pointermove", (event) => {
+        if (!panGesture) return;
+        pan = {
+            x: panGesture.origin.x + event.offsetX / baseScaleX - panGesture.point.x,
+            y: panGesture.origin.y + event.offsetY / baseScaleY - panGesture.point.y
+        };
+        limitPan();
+        syncView();
     });
-    stage.on("mousemove", () => {
-        const punto = world.getRelativePointerPosition();
-        if (punto) {
-            $("estado-seleccion").dataset.coordenadas = `${Math.round(punto.x)},${Math.round(punto.y)}`;
-        }
-    });
-    transformer.on("transformend", consolidarTransformacion);
-
-    document.addEventListener("keydown", (evento) => {
-        const elemento = evento.target;
-        const esCampo = elemento instanceof HTMLElement
-            && (["INPUT", "TEXTAREA", "SELECT"].includes(elemento.tagName) || elemento.isContentEditable);
-        if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "z" && !esCampo) {
-            evento.preventDefault();
-            deshacer(evento.shiftKey);
-            return;
-        }
-        if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "y" && !esCampo) {
-            evento.preventDefault();
-            deshacer(true);
-            return;
-        }
-        if (evento.code === "Space" && !esCampo) {
-            evento.preventDefault();
-            spaceDown = true;
-            setDraggableElementos();
-        } else if ((evento.key === "Delete" || evento.key === "Backspace") && !esCampo) {
-            evento.preventDefault();
-            eliminarSeleccion();
-        }
-    });
-    document.addEventListener("keyup", (evento) => {
-        if (evento.code === "Space") {
-            spaceDown = false;
-            setDraggableElementos();
-        }
-    });
-    window.addEventListener("blur", () => {
-        spaceDown = false;
-        terminarPan();
+    container.addEventListener("pointerup", () => {
+        panGesture = null;
+        container.style.cursor = panMode ? "grab" : "default";
     });
 
-    aplicarApariencia();
-    sincronizarVista();
-    cargarPlanoInicial();
-});
+    stage.on("wheel", (event) => {
+        event.evt.preventDefault();
+        applyZoom(zoom * (event.evt.deltaY > 0 ? .9 : 1.1));
+    });
+    stage.on("click tap", (event) => {
+        if (event.target === stage) selectGroup(null);
+    });
+
+    document.addEventListener("keydown", (event) => {
+        const target = event.target;
+        const field = target instanceof HTMLElement &&
+            (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" && !field) {
+            event.preventDefault();
+            undo(event.shiftKey);
+        } else if ((event.key === "Delete" || event.key === "Backspace") && !field) {
+            event.preventDefault();
+            deleteSelected();
+        }
+    });
+
+    appearance.theme = appearance.theme === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = appearance.theme;
+    if ($("btn-tema")) $("btn-tema").textContent = appearance.theme === "dark" ? "Tema claro" : "Tema oscuro";
+    resizeStage();
+    if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(resizeStage).observe(container);
+    } else {
+        window.addEventListener("resize", resizeStage);
+    }
+    loadInitialPlan();
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", iniciarEditorSuperMaps, { once: true });
+} else {
+    iniciarEditorSuperMaps();
+}

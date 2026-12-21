@@ -61,7 +61,7 @@ $urlQrJson = json_encode(
                         <span class="badge">Tienda <?= $escape($storeQr ?: 'Sin código QR') ?></span>
                         <span class="badge badge-role"><?= $escape($storeRole) ?></span>
                     </div>
-                    <p>Gestiona la distribución de estanterías, neveras, cajas y accesos. El plano conserva las coordenadas del mapa público y del localizador de productos.</p>
+                    <p>Gestiona la distribución de estanterías, stands, cajas, entradas y baños. El plano conserva las coordenadas del mapa público y del localizador de productos.</p>
                     <div class="quick-actions">
                         <a class="button button-primary" href="index.php?r=editor">Editar plano</a>
                         <a class="button" href="index.php?r=productos">Gestionar productos</a>

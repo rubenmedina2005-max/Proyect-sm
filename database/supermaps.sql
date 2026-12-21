@@ -53,11 +53,11 @@ CREATE TABLE IF NOT EXISTS planos (
         ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 4. Elementos 2D del plano (estanterías, neveras, cajas, entradas, etc.)
+-- 4. Elementos 2D del plano (estanterías, cajas, entradas y baños)
 CREATE TABLE IF NOT EXISTS elementos_plano (
     id_elemento INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     id_plano INT UNSIGNED NOT NULL,
-    tipo ENUM('estanteria', 'nevera', 'caja', 'entrada', 'stand', 'pasillo_info') NOT NULL,
+    tipo ENUM('estanteria', 'stand', 'caja', 'entrada', 'bano') NOT NULL,
     etiqueta VARCHAR(80) NOT NULL,
     pos_x DECIMAL(8,2) NOT NULL DEFAULT 0,
     pos_y DECIMAL(8,2) NOT NULL DEFAULT 0,
@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS elementos_plano (
     alto DECIMAL(8,2) NOT NULL DEFAULT 60,
     rotacion DECIMAL(5,2) NOT NULL DEFAULT 0,
     color VARCHAR(20) NULL,
+    metadata JSON NULL,
     CONSTRAINT fk_elementos_plano
         FOREIGN KEY (id_plano) REFERENCES planos(id_plano)
         ON DELETE CASCADE
@@ -110,11 +111,48 @@ VALUES (1, 'Planta Baja', 'publicado');
 INSERT INTO elementos_plano (id_plano, tipo, etiqueta, pos_x, pos_y, ancho, alto, rotacion)
 VALUES
 (1, 'entrada', 'Entrada Principal', 40, 600, 120, 50, 0),
-(1, 'estanteria', 'Estantería 1 - Bebidas', 220, 140, 220, 60, 0),
-(1, 'nevera', 'Nevera 1 - Lácteos', 220, 320, 220, 65, 0),
-(1, 'caja', 'Caja 1', 760, 580, 90, 60, 0);
+(1, 'caja', 'Caja 1', 760, 580, 90, 60, 0),
+(1, 'bano', 'Baño', 920, 620, 44, 44, 0),
+(1, 'estanteria', 'Estantería Bebidas', 220, 140, 260, 56, 0),
+(1, 'estanteria', 'Estantería Frescos', 220, 260, 260, 56, 0);
+
+UPDATE elementos_plano
+SET metadata = JSON_OBJECT(
+    'version', 1,
+    'modo_uso', 'estanteria',
+    'nevera_lado', 'ninguno',
+    'division', 'horizontal',
+    'secciones', JSON_ARRAY(
+        JSON_OBJECT('id', 'tramo-1', 'etiqueta', 'General', 'categoria', 'General', 'color', '#64748b')
+    )
+)
+WHERE id_plano = 1 AND tipo = 'estanteria';
+
+UPDATE elementos_plano
+SET metadata = JSON_OBJECT(
+    'version', 1,
+    'modo_uso', 'estanteria',
+    'nevera_lado', 'lado_b',
+    'division', 'horizontal',
+    'secciones', JSON_ARRAY(
+        JSON_OBJECT('id', 'tramo-bebidas', 'etiqueta', 'Bebidas', 'categoria', 'Bebidas', 'color', '#7c3aed')
+    )
+)
+WHERE id_plano = 1 AND id_elemento = 4;
+
+UPDATE elementos_plano
+SET metadata = JSON_OBJECT(
+    'version', 1,
+    'modo_uso', 'estanteria',
+    'nevera_lado', 'ambos',
+    'division', 'horizontal',
+    'secciones', JSON_ARRAY(
+        JSON_OBJECT('id', 'tramo-lacteos', 'etiqueta', 'Lácteos', 'categoria', 'Lacteos', 'color', '#3b82f6')
+    )
+)
+WHERE id_plano = 1 AND id_elemento = 5;
 
 INSERT INTO productos (id_supermercado, id_elemento, nombre, categoria, descripcion_ubicacion, coord_x, coord_y)
 VALUES
-(1, 2, 'Agua Mineral 1.5L', 'Bebidas', 'Estantería 1 (Bebidas), zona central', 330, 170),
-(1, 3, 'Leche Entera 1L', 'Lácteos', 'Nevera 1 (Lácteos), mitad de la nevera', 330, 352);
+(1, 4, 'Agua Mineral 1.5L', 'Bebidas', 'Estantería 1 (Bebidas), zona central', 330, 170),
+(1, 5, 'Leche Entera 1L', 'Lácteos', 'Estantería 2 (Lácteos), zona central', 330, 292);
