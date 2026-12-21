@@ -44,6 +44,9 @@
                 placeholder="Ej. Pasillo 3, estantería derecha"
             >
 
+            <!-- Identificador del producto que se está editando -->
+            <input type="hidden" id="id-producto" name="id_producto">
+
             <!-- Coordenadas seleccionadas en el mapa -->
             <input type="hidden" id="coord-x" name="coord_x">
             <input type="hidden" id="coord-y" name="coord_y">
@@ -85,23 +88,62 @@
 
                 <?php foreach ($productos as $producto): ?>
 
-                    <article class="producto">
+                    
+<article class="producto">
 
-                        <h3>
-                            <?= htmlspecialchars($producto['nombre'] ?? '') ?>
-                        </h3>
+    <h3>
+        <?= htmlspecialchars($producto['nombre'] ?? '') ?>
+    </h3>
 
-                        <p>
-                            Categoría:
-                            <?= htmlspecialchars($producto['categoria'] ?? '') ?>
-                        </p>
+    <p>
+        Categoría:
+        <?= htmlspecialchars($producto['categoria'] ?? '') ?>
+    </p>
 
-                        <p>
-                            Ubicación:
-                            <?= htmlspecialchars($producto['descripcion_ubicacion'] ?? 'Sin ubicación') ?>
-                        </p>
+    <p>
+        Ubicación:
+        <?= htmlspecialchars($producto['descripcion_ubicacion'] ?? 'Sin ubicación') ?>
+    </p>
 
-                    </article>
+    <p>
+        Coordenadas:
+        X = <?= htmlspecialchars((string) ($producto['coord_x'] ?? 'Sin asignar')) ?>,
+        Y = <?= htmlspecialchars((string) ($producto['coord_y'] ?? 'Sin asignar')) ?>
+    </p>
+
+    <div class="acciones-producto">
+
+        <button
+    type="button"
+    class="editar-producto"
+    data-id="<?= (int) $producto['id_producto'] ?>"
+    data-nombre="<?= htmlspecialchars($producto['nombre'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+    data-categoria="<?= htmlspecialchars($producto['categoria'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+    data-ubicacion="<?= htmlspecialchars($producto['descripcion_ubicacion'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+    data-x="<?= htmlspecialchars((string) ($producto['coord_x'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+    data-y="<?= htmlspecialchars((string) ($producto['coord_y'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+    data-elemento="<?= htmlspecialchars($producto['id_elemento'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+>
+    Editar
+</button>
+
+        <form method="POST" action="index.php?r=productos_eliminar">
+
+            <input
+                type="hidden"
+                name="id_producto"
+                value="<?= (int) $producto['id_producto'] ?>"
+            >
+
+            <button type="submit">
+                Eliminar
+            </button>
+
+        </form>
+
+    </div>
+
+</article>
 
                 <?php endforeach; ?>
 
